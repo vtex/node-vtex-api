@@ -1,171 +1,347 @@
+import { AuthenticationError, ForbiddenError, UserInputError } from 'apollo-server-errors'
+import axios from 'axios'
+import { graphql } from 'graphql'
+import { makeExecutableSchema } from 'graphql-tools'
 import { URL } from 'url'
 
-import { AuthenticationError, ForbiddenError } from 'apollo-server-errors'
-import axios from 'axios'
+import { authTokens } from '../../../http/middlewares/authTokens'
+import { RESPONSE_SANITIZER_SWITCH, sanitizeResponse } from '../../../http/middlewares/sanitizeResponse'
+import { redactErrorBody } from '../../../utils/redactErrorBody'
+import { Auth, authDirectiveTypeDefs } from './Auth'
 
-import { Auth } from './Auth'
+const ACCOUNT = 'acme'
+const USER = 'user@example.com'
+const TOKEN = 'vtex-id-token+a/b&c#d'
+const COOKIE_KEY = 'VtexIdclientAutCookie'
+const POLICY_ENV = 'VTEX_IO_AUTH_TOKEN_SOURCE_POLICY'
+const APP_TOKEN = 'app-token-0123456789abcdef'
+const ADMIN_TOKEN = 'admin-token-0123456789abcdef'
+const STORE_TOKEN = 'store-token-0123456789abcdef'
 
-jest.mock('axios')
-
-const requestMock = axios.request as jest.Mock
-
-interface CtxOptions {
-  cookie?: string
-  header?: string
-  account?: string
+interface RequestConfig {
+  [key: string]: any
+  url: string
 }
 
-function makeCtx (options: CtxOptions = {}): any {
-  const { cookie, header, account = 'store' } = options
-  return {
-    cookies: {
-      get: jest.fn((name: string) => (name === 'VtexIdclientAutCookie' ? cookie : undefined)),
+const schemaFor = (productCode = 'product', resourceCode = 'resource') =>
+  makeExecutableSchema({
+    resolvers: {
+      Query: {
+        privateField: () => 'private',
+        publicField: () => 'public',
+      },
     },
-    get: jest.fn((name: string) => (name === 'VtexIdclientAutCookie' ? header : undefined)),
-    vtex: {
-      account,
-      authToken: 'proxy-auth-token',
-    },
-  }
-}
-
-function makeField (args: any) {
-  const resolver = jest.fn(async () => 'resolved-value')
-  const field: any = { resolve: resolver }
-  const directive = new (Auth as any)({
-    args,
-    name: 'auth',
-    schema: {} as any,
-    visitedType: {} as any,
-  } as any)
-  directive.visitFieldDefinition(field)
-  return { resolver, run: (ctx: any) => field.resolve({}, {}, ctx, {}) }
-}
-
-const privateArgs = { scope: 'PRIVATE', productCode: 'cms', resourceCode: 'cms_settings' }
-
-function queueVtexId (data: any) {
-  requestMock.mockResolvedValueOnce({ data })
-}
-
-function queueLicenseManager (data: any) {
-  requestMock.mockResolvedValueOnce({ data })
-}
-
-describe('Auth schema directive', () => {
-  beforeEach(() => {
-    requestMock.mockReset()
-  })
-
-  it('denies and does not reach License Manager when VTEX ID has no valid identity', async () => {
-    const scenarios = [
-      { account: 'store' },
-      { user: 123, account: 'store' },
-      { user: '', account: 'store' },
-      { user: 'user@example.com', account: 'another-store' },
-    ]
-
-    for (const vtexIdData of scenarios) {
-      requestMock.mockReset()
-      queueVtexId(vtexIdData)
-      queueLicenseManager(true)
-      const { resolver, run } = makeField(privateArgs)
-      const ctx = makeCtx({ cookie: 'vtex-id-token' })
-
-      await expect(run(ctx)).rejects.toBeInstanceOf(AuthenticationError)
-      expect(resolver).not.toHaveBeenCalled()
-      expect(requestMock).toHaveBeenCalledTimes(1)
-    }
-  })
-
-  it('denies when License Manager does not return the boolean true', async () => {
-    const scenarios = ['false', {}, 1, []]
-
-    for (const licenseManagerData of scenarios) {
-      requestMock.mockReset()
-      queueVtexId({ user: 'user@example.com', account: 'store' })
-      queueLicenseManager(licenseManagerData)
-      const { resolver: forbiddenResolver, run: forbiddenRun } = makeField(privateArgs)
-      const ctx = makeCtx({ cookie: 'vtex-id-token' })
-
-      await expect(forbiddenRun(ctx)).rejects.toBeInstanceOf(ForbiddenError)
-      expect(forbiddenResolver).not.toHaveBeenCalled()
-    }
-
-    requestMock.mockReset()
-    queueVtexId({ user: 'user@example.com', account: 'store' })
-    queueLicenseManager(false)
-    const { resolver: falseResolver, run: falseRun } = makeField(privateArgs)
-
-    await expect(falseRun(makeCtx({ cookie: 'vtex-id-token' }))).rejects.toBeInstanceOf(ForbiddenError)
-    expect(falseResolver).not.toHaveBeenCalled()
-  })
-
-  it('percent-encodes the token and path parameters so they cannot alter the URLs', async () => {
-    const token = 'tok&en?x#y'
-    const emails = [
-      { raw: 'a/b@example.com', encoded: 'a%2Fb@example.com', keepPath: true },
-      { raw: 'a..b@example.com', encoded: 'a%2E%2Eb@example.com', keepPath: false },
-      { raw: '..', encoded: '%2E%2E', keepPath: false },
-    ]
-
-    for (const { raw, encoded, keepPath } of emails) {
-      requestMock.mockReset()
-      queueVtexId({ user: raw, account: 'store' })
-      queueLicenseManager(true)
-      const { run } = makeField(privateArgs)
-
-      await run(makeCtx({ cookie: token }))
-
-      const vtexIdUrl: string = requestMock.mock.calls[0][0].url
-      const licenseManagerUrl: string = requestMock.mock.calls[1][0].url
-
-      expect(vtexIdUrl).toBe(
-        `http://vtexid.vtex.com.br/api/vtexid/pub/authenticated/user?authToken=${encodeURIComponent(token)}`
-      )
-      expect(new URL(vtexIdUrl).searchParams.get('authToken')).toBe(token)
-      expect(licenseManagerUrl).not.toContain(raw)
-      expect(licenseManagerUrl).toContain(`/logins/${encoded}/resources/`)
-      expect(licenseManagerUrl).not.toMatch(/\/\.\.?\//)
-
-      if (keepPath) {
-        const parsed = new URL(licenseManagerUrl)
-        expect(parsed.pathname).toBe(
-          `/api/license-manager/pvt/accounts/store/products/cms/logins/${encoded}/resources/cms_settings/granted`
-        )
+    schemaDirectives: { auth: Auth },
+    typeDefs: `
+      ${authDirectiveTypeDefs}
+      type Query {
+        privateField: String @auth(scope: PRIVATE, productCode: "${productCode}", resourceCode: "${resourceCode}")
+        publicField: String @auth(scope: PUBLIC)
       }
+    `,
+  })
+
+const defaultSchema = schemaFor()
+
+type Headers = Record<string, string>
+
+const contextFor = (options: {
+  account?: string
+  cookies?: Headers
+  headers?: Headers
+  routeType?: string
+} = {}) => {
+  const cookies = options.cookies ?? { [COOKIE_KEY]: TOKEN }
+  const headers = options.headers ?? {}
+
+  return {
+    cookies: { get: (name: string) => cookies[name] },
+    get: (name: string) => headers[name] ?? '',
+    vtex: {
+      account: options.account ?? ACCOUNT,
+      authToken: APP_TOKEN,
+      route: { id: 'graphql', params: {}, type: options.routeType ?? 'private' },
+    },
+  } as any
+}
+
+let requests: RequestConfig[]
+let vtexIdData: any
+let lmData: any
+
+const run = (ctx: any, query = '{ privateField }', schema = defaultSchema) => graphql(schema, query, null, ctx)
+
+const lmRequests = () => requests.filter(request => request.url.includes('vtexcommercestable.com.br'))
+
+const expectDenied = async (result: any, errorType: any) => {
+  expect(result.errors).toBeDefined()
+  expect(result.errors[0].originalError).toBeInstanceOf(errorType)
+}
+
+beforeEach(() => {
+  requests = []
+  vtexIdData = { account: ACCOUNT, user: USER }
+  lmData = true
+  delete process.env[POLICY_ENV]
+  delete process.env[RESPONSE_SANITIZER_SWITCH]
+
+  jest.spyOn(axios, 'request').mockImplementation((config: any) => {
+    const request = config as RequestConfig
+    requests.push(request)
+
+    if (request.url.includes('vtexid.vtex.com.br')) {
+      return Promise.resolve({ data: vtexIdData, status: 200 }) as any
     }
+    if (request.url.includes('vtexcommercestable.com.br')) {
+      return Promise.resolve({ data: lmData, status: 200 }) as any
+    }
+    return Promise.reject(new Error(`unexpected url: ${request.url}`)) as any
+  })
+})
+
+afterEach(() => {
+  delete process.env[POLICY_ENV]
+  delete process.env[RESPONSE_SANITIZER_SWITCH]
+  jest.restoreAllMocks()
+})
+
+describe('@auth account validation', () => {
+  it.each(['evil.com@acme', 'acme:443', 'acme.com', '../acme', 'acme/evil', ''])(
+    'refuses account %p before any request',
+    async account => {
+      const result = await run(contextFor({ account }))
+
+      await expectDenied(result, AuthenticationError)
+      expect(requests).toHaveLength(0)
+    }
+  )
+})
+
+describe('@auth path segment validation', () => {
+  it.each(['.', '..', '%2E%2E', '%2e%2e', 'a/b', 'a?b', 'a#b', 'a\\b', 'a\u0000b', ' user@example.com'])(
+    'refuses user %p before the license manager request',
+    async user => {
+      vtexIdData = { account: ACCOUNT, user }
+
+      const result = await run(contextFor())
+
+      await expectDenied(result, AuthenticationError)
+      expect(lmRequests()).toHaveLength(0)
+    }
+  )
+
+  it.each(['.', '..', '%2E%2E'])('refuses productCode %p before the license manager request', async productCode => {
+    const result = await run(contextFor(), '{ privateField }', schemaFor(productCode))
+
+    await expectDenied(result, UserInputError)
+    expect(lmRequests()).toHaveLength(0)
   })
 
-  it('allows a valid cookie and keeps the License Manager URL unchanged for a plain email', async () => {
-    queueVtexId({ user: 'user@example.com', account: 'store' })
-    queueLicenseManager(true)
-    const { resolver, run } = makeField(privateArgs)
+  it.each(['.', '..', '%2E%2E'])('refuses resourceCode %p before the license manager request', async resourceCode => {
+    const result = await run(contextFor(), '{ privateField }', schemaFor('product', resourceCode))
 
-    await expect(run(makeCtx({ cookie: 'vtex-id-token' }))).resolves.toBe('resolved-value')
-    expect(resolver).toHaveBeenCalledTimes(1)
-    expect(requestMock.mock.calls[0][0].url).toBe(
-      'http://vtexid.vtex.com.br/api/vtexid/pub/authenticated/user?authToken=vtex-id-token'
+    await expectDenied(result, UserInputError)
+    expect(lmRequests()).toHaveLength(0)
+  })
+})
+
+describe('@auth license manager answer', () => {
+  it.each([
+    ['string true', 'true'],
+    ['empty object', {}],
+    ['number one', 1],
+    ['html', '<html>true</html>'],
+  ])('refuses %s instead of the boolean true', async (label, lm) => {
+    lmData = lm
+
+    const result = await run(contextFor())
+
+    await expectDenied(result, ForbiddenError)
+  })
+})
+
+describe('@auth VTEX ID answer', () => {
+  it.each([
+    ['no user', { account: ACCOUNT }],
+    ['non-string user', { account: ACCOUNT, user: 123 }],
+    ['different account', { account: 'other', user: USER }],
+    ['invalid account format', { account: 'ACME', user: USER }],
+    ['empty account', { account: '', user: USER }],
+    ['array', []],
+    ['string', 'true'],
+  ])('refuses %s', async (label, data) => {
+    vtexIdData = data
+
+    const result = await run(contextFor())
+
+    await expectDenied(result, AuthenticationError)
+    expect(lmRequests()).toHaveLength(0)
+  })
+
+  it('refuses an empty account in the context', async () => {
+    const result = await run(contextFor({ account: '' }))
+
+    await expectDenied(result, AuthenticationError)
+    expect(requests).toHaveLength(0)
+  })
+})
+
+describe('@auth identity source guard', () => {
+  it('refuses a cookie that differs from the header', async () => {
+    process.env[POLICY_ENV] = 'cookie'
+    const ctx = contextFor({
+      cookies: { [COOKIE_KEY]: TOKEN },
+      headers: { [COOKIE_KEY]: 'a-different-token-value' },
+    })
+
+    const result = await run(ctx)
+
+    await expectDenied(result, AuthenticationError)
+    expect(requests).toHaveLength(0)
+  })
+
+  it('refuses a header-only token under the cookie policy', async () => {
+    process.env[POLICY_ENV] = 'cookie'
+    const ctx = contextFor({ cookies: {}, headers: { [COOKIE_KEY]: TOKEN } })
+
+    const result = await run(ctx)
+
+    await expectDenied(result, AuthenticationError)
+    expect(requests).toHaveLength(0)
+  })
+
+  it('allows a header-only token on a private route under the private-header policy', async () => {
+    process.env[POLICY_ENV] = 'private-header'
+    const ctx = contextFor({ cookies: {}, headers: { [COOKIE_KEY]: TOKEN }, routeType: 'private' })
+
+    const result = await run(ctx)
+
+    expect(result.errors).toBeUndefined()
+    expect(result.data).toEqual({ privateField: 'private' })
+  })
+
+  it('refuses a header-only token on a public route under the private-header policy', async () => {
+    process.env[POLICY_ENV] = 'private-header'
+    const ctx = contextFor({ cookies: {}, headers: { [COOKIE_KEY]: TOKEN }, routeType: 'public' })
+
+    const result = await run(ctx)
+
+    await expectDenied(result, AuthenticationError)
+    expect(requests).toHaveLength(0)
+  })
+})
+
+describe('@auth legitimate requests', () => {
+  it('encodes the token in the VTEX ID query and keeps the account in the license manager host', async () => {
+    const result = await run(contextFor())
+
+    expect(result.errors).toBeUndefined()
+    expect(result.data).toEqual({ privateField: 'private' })
+
+    const vtexIdUrl = new URL(requests[0].url)
+    expect(vtexIdUrl.hostname).toBe('vtexid.vtex.com.br')
+    expect(vtexIdUrl.searchParams.get('authToken')).toBe(TOKEN)
+    expect(vtexIdUrl.searchParams.get('c')).toBeNull()
+
+    const lmUrl = new URL(requests[1].url)
+    expect(lmUrl.hostname).toBe(`${ACCOUNT}.vtexcommercestable.com.br`)
+    expect(lmUrl.pathname).toBe(
+      `/api/license-manager/pvt/accounts/${ACCOUNT}/products/product/logins/${encodeURIComponent(USER)}/resources/resource/granted`
     )
-    expect(requestMock.mock.calls[1][0].url).toBe(
-      'http://store.vtexcommercestable.com.br/api/license-manager/pvt/accounts/store/products/cms/logins/user@example.com/resources/cms_settings/granted'
+  })
+
+  it('encodes a user with a malformed escape instead of letting it change the path', async () => {
+    const user = 'user%ZZ@example.com'
+    vtexIdData = { account: ACCOUNT, user }
+
+    const result = await run(contextFor())
+
+    expect(result.errors).toBeUndefined()
+    expect(new URL(requests[1].url).pathname).toBe(
+      `/api/license-manager/pvt/accounts/${ACCOUNT}/products/product/logins/${encodeURIComponent(user)}/resources/resource/granted`
     )
   })
 
-  it('allows a valid token supplied only in the VtexIdclientAutCookie header', async () => {
-    queueVtexId({ user: 'user@example.com', account: 'store' })
-    queueLicenseManager(true)
-    const { resolver, run } = makeField(privateArgs)
+  it('authenticates a header-only token when the guard is off', async () => {
+    const result = await run(contextFor({ cookies: {}, headers: { [COOKIE_KEY]: TOKEN } }))
 
-    await expect(run(makeCtx({ header: 'vtex-id-token' }))).resolves.toBe('resolved-value')
-    expect(resolver).toHaveBeenCalledTimes(1)
+    expect(result.errors).toBeUndefined()
+    expect(result.data).toEqual({ privateField: 'private' })
+    expect(requests).toHaveLength(2)
   })
 
-  it('allows PUBLIC scope without calling axios', async () => {
-    const { resolver, run } = makeField({ scope: 'PUBLIC' })
+  it('does not call VTEX ID or the license manager for a public field', async () => {
+    const result = await run(contextFor({ cookies: {} }), '{ publicField }')
 
-    await expect(run(makeCtx())).resolves.toBe('resolved-value')
-    expect(resolver).toHaveBeenCalledTimes(1)
-    expect(requestMock).not.toHaveBeenCalled()
+    expect(result.errors).toBeUndefined()
+    expect(result.data).toEqual({ publicField: 'public' })
+    expect(requests).toHaveLength(0)
+  })
+})
+
+describe('identity tokens kept for the rest of the pipeline', () => {
+  const tokenContext = (cookies: Headers, headers: Headers = {}, routeType = 'private') =>
+    ({
+      cookies: { get: (name: string) => cookies[name] },
+      get: (name: string) => headers[name] ?? '',
+      vtex: { account: ACCOUNT, route: { type: routeType } },
+    } as any)
+
+  it('fills the admin and store user tokens from the cookies', async () => {
+    const ctx = tokenContext({ [COOKIE_KEY]: ADMIN_TOKEN, [`${COOKIE_KEY}_${ACCOUNT}`]: STORE_TOKEN })
+
+    await authTokens(ctx, async () => undefined)
+
+    expect(ctx.vtex.adminUserAuthToken).toBe(ADMIN_TOKEN)
+    expect(ctx.vtex.storeUserAuthToken).toBe(STORE_TOKEN)
+  })
+
+  it('does not take the admin token from the header by default', async () => {
+    const ctx = tokenContext({}, { [COOKIE_KEY]: ADMIN_TOKEN })
+
+    await authTokens(ctx, async () => undefined)
+
+    expect(ctx.vtex.adminUserAuthToken).toBeUndefined()
+  })
+
+  it('takes the admin token from the header on a private route when the guard allows it', async () => {
+    process.env[POLICY_ENV] = 'private-header'
+    const ctx = tokenContext({}, { [COOKIE_KEY]: ADMIN_TOKEN })
+
+    await authTokens(ctx, async () => undefined)
+
+    expect(ctx.vtex.adminUserAuthToken).toBe(ADMIN_TOKEN)
+  })
+
+  it('redactErrorBody replaces the request identity tokens', () => {
+    const vtex = {
+      adminUserAuthToken: ADMIN_TOKEN,
+      authToken: APP_TOKEN,
+      logger: { warn: jest.fn() },
+      storeUserAuthToken: STORE_TOKEN,
+    } as any
+
+    expect(redactErrorBody({ message: `${APP_TOKEN} ${ADMIN_TOKEN} ${STORE_TOKEN}` }, vtex)).toEqual({
+      message: '[Redacted] [Redacted] [Redacted]',
+    })
+  })
+
+  it('sanitizeResponse still redacts the request identity tokens', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation()
+    const ctx: any = {
+      body: `${APP_TOKEN} ${ADMIN_TOKEN} ${STORE_TOKEN}`,
+      status: 200,
+      vtex: {
+        adminUserAuthToken: ADMIN_TOKEN,
+        authToken: APP_TOKEN,
+        route: { id: 'graphql' },
+        storeUserAuthToken: STORE_TOKEN,
+      },
+    }
+
+    await sanitizeResponse(ctx, async () => undefined)
+
+    expect(ctx.body).toBe('[Redacted] [Redacted] [Redacted]')
+    warn.mockRestore()
   })
 })
