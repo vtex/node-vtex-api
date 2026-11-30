@@ -10,6 +10,7 @@ import { HttpAgentSingleton } from './middlewares/request/HttpAgentSingleton'
 
 // tslint:disable-next-line:no-var-requires
 const axiosVersion = require('axios/package.json').version as string
+const MIN_AXIOS_VERSION = '1.16.1'
 const publishedPackage = JSON.parse(readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8'))
 
 const tracer = {
@@ -26,13 +27,18 @@ const logger = {
 }
 
 describe('axios floor', () => {
-  it('publishes axios at ^1.16.1 and resolves that floor', () => {
-    expect(publishedPackage.dependencies.axios).toBe('^1.16.1')
-    expect(gte(axiosVersion, '1.16.1')).toBe(true)
+  it('publishes axios at or above the 1.16.1 floor and resolves it', () => {
+    const declaredFloor = String(publishedPackage.dependencies.axios).replace(/^[\^~]/, '')
+    expect(gte(declaredFloor, MIN_AXIOS_VERSION)).toBe(true)
+    expect(gte(axiosVersion, declaredFloor)).toBe(true)
   })
 })
 
 describe('HttpClient transport', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
   let server: http.Server
   let baseURL: string
   let flakyHits: number
@@ -124,7 +130,6 @@ describe('HttpClient transport', () => {
     expect(agents.length).toBeGreaterThanOrEqual(3)
     expect(new Set(agents).size).toBe(1)
     expect(agents[0]).toBe(agent)
-    addRequest.mockRestore()
   })
 
   it('aborts an in-flight request with CancelToken', async () => {

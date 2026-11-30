@@ -7,10 +7,14 @@ import { gte } from 'semver'
 import { Readable } from 'stream'
 
 import { MetricsAccumulator } from '../../metrics/MetricsAccumulator'
+import { LogLevel } from '../../service/logger'
+import { logOnceToDevConsole } from '../../service/logger/console'
 import { parseBodyMiddleware } from '../../service/worker/runtime/events/middlewares/body'
 import { extractQuery } from '../../service/worker/runtime/graphql/middlewares/query'
 import { HttpClient } from '../HttpClient'
 import { inflightUrlWithQuery } from './inflight'
+
+jest.mock('../../service/logger/console', () => ({ logOnceToDevConsole: jest.fn() }))
 
 // tslint:disable-next-line:no-var-requires
 const qsVersion = require('qs/package.json').version as string
@@ -175,6 +179,8 @@ describe('event and GraphQL body parsing', () => {
     expect(ctx.status).toBe(500)
     expect(String(ctx.body)).toContain('Error parsing event body')
     expect(next).not.toHaveBeenCalled()
+    expect(logOnceToDevConsole).toHaveBeenCalledTimes(1)
+    expect(logOnceToDevConsole).toHaveBeenCalledWith(expect.stringContaining('Error parsing event body'), LogLevel.Error)
   })
 
   it('parses form-urlencoded events with dotted keys and at most 20 bracket values', async () => {
