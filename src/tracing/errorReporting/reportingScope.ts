@@ -2,7 +2,7 @@ import * as asyncHooks from 'async_hooks'
 
 interface ReportingScope {
   getStore(): true | undefined
-  run<R>(store: true, callback: () => R): R
+  run<R>(store: true | undefined, callback: () => R): R
 }
 
 // `AsyncLocalStorage` exists from Node 12.17 on. The typings this package builds with (`@types/node` 12.x)
@@ -22,3 +22,19 @@ export const isReportingError = () => scope?.getStore() === true
  * runs after `write` returns, and requests that were already in flight, are not marked.
  */
 export const whileReportingError = <R>(write: () => R): R => (scope ? scope.run(true, write) : write())
+
+/**
+ * Binds `fn` to whether the current context is reporting an error, so it keeps that when it runs from another
+ * context. A queue such as the `concurrency` limit of `HttpClient` starts a waiting request when the previous
+ * one finishes, inside the context of that one: without this, a request of the app queued behind one of the
+ * logger would be taken as the logger's, and a request of the logger queued behind one of the app would not.
+ */
+export const bindToCallerScope = <R>(fn: () => R): (() => R) => {
+  if (!scope) {
+    return fn
+  }
+  const store = scope.getStore()
+  // `getStore` does not enable the hooks of `AsyncLocalStorage`, `run` does: it is only called when the
+  // context the queue runs `fn` in differs from the caller's.
+  return () => (scope.getStore() === store ? fn() : scope.run(store, fn))
+}

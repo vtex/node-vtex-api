@@ -6,6 +6,7 @@ import { Agent, createServer, Server } from 'http'
 import Koa from 'koa'
 import { inspect } from 'util'
 
+import { isReportingError } from '../../../../../tracing/errorReporting/reportingScope'
 import { error } from './error'
 
 const TOKEN = 'app-token-eyJhbGciOiJSUzI1NiJ9.payload.signature'
@@ -88,6 +89,30 @@ describe('error middleware', () => {
     expect(res.data).not.toHaveProperty('request')
     expect(printed).not.toContain(TOKEN)
     expect(printed).not.toContain('httpAgent')
+  })
+
+  it('writes the log as an error report, so failures of requests the logger makes are not reported to it', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const inScope: boolean[] = []
+
+    await serve(async () => { throw new Error('handler failed') }, {
+      logger: { log: jest.fn(() => inScope.push(isReportingError())) },
+    })
+
+    expect(inScope).toEqual([true])
+  })
+
+  it('answers with the thrown error when the logger throws', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const thrown: any = new Error('handler failed')
+    thrown.status = 409
+
+    const res = await serve(async () => { throw thrown }, {
+      logger: { log: () => { throw new Error('logger failed') } },
+    })
+
+    expect(res.status).toBe(409)
+    expect(res.data).toMatchObject({ message: 'handler failed' })
   })
 
   describe('the body it builds from a thrown value', () => {

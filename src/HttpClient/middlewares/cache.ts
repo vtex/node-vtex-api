@@ -5,6 +5,7 @@ import { CacheLayer } from '../../caches/CacheLayer'
 import { HeaderKeys } from '../../constants'
 import { IOContext } from '../../service/worker/runtime/typings'
 import { ErrorReport } from '../../tracing'
+import { isReportingError, whileReportingError } from '../../tracing/errorReporting/reportingScope'
 import { HttpLogEvents } from '../../tracing/LogEvents'
 import { HttpCacheLogFields } from '../../tracing/LogFields'
 import { CustomHttpTags } from '../../tracing/Tags'
@@ -85,6 +86,20 @@ interface CacheOptions {
   asyncSet?: boolean
 }
 
+// A failure of the cache is written to the logger as an error report. When it happens in a request the logger
+// made while reporting, it is not written again: a logger that uses a cacheable client over a failing cache
+// would otherwise warn, request, fail and warn without end. A logger that throws does not fail the request.
+const warnCacheError = (logger: IOContext['logger'] | undefined, message: string, error: unknown) => {
+  if (!logger || isReportingError()) {
+    return
+  }
+  try {
+    whileReportingError(() => logger.warn({ message, error }))
+  } catch {
+    // Logging must not change the response.
+  }
+}
+
 export const cacheMiddleware = ({ type, storage, asyncSet }: CacheOptions) => {
   const CACHE_RESULT_TAG = type === CacheType.Disk ? CustomHttpTags.HTTP_DISK_CACHE_RESULT : CustomHttpTags.HTTP_MEMORY_CACHE_RESULT
   const cacheType = CacheTypeNames[type]
@@ -115,7 +130,7 @@ export const cacheMiddleware = ({ type, storage, asyncSet }: CacheOptions) => {
       cached = cacheHasWithSegment ? await storage.get(keyWithSegment) : await storage.get(key)
     } catch (error: any) {
       ErrorReport.create({ originalError: error }).injectOnSpan(cacheReadSpan)
-      logger?.warn({ message: 'Error reading from the HttpClient cache', error })
+      warnCacheError(logger, 'Error reading from the HttpClient cache', error)
     } finally {
       cacheReadSpan?.finish()
     }
@@ -252,7 +267,7 @@ export const cacheMiddleware = ({ type, storage, asyncSet }: CacheOptions) => {
         }
       } catch (error: any) {
         ErrorReport.create({ originalError: error }).injectOnSpan(cacheWriteSpan)
-        logger?.warn({ message: 'Error writing to the HttpClient cache', error })
+        warnCacheError(logger, 'Error writing to the HttpClient cache', error)
       } finally {
         cacheWriteSpan?.finish()
       }

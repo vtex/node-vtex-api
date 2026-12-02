@@ -6,11 +6,13 @@ import * as jaegerClient from 'jaeger-client'
 import { AddressInfo } from 'net'
 
 import { HttpClient } from '../../HttpClient'
+import { Logger } from '../../service/logger/logger'
 import { UserLandTracer } from '../UserLandTracer'
 
 const listen = (server: Server) =>
   new Promise<string>(resolve => server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)))
 const close = (server: Server) => new Promise<void>(resolve => server.close(() => resolve()))
+const outcome = (request: Promise<unknown>) => request.then(() => 'fulfilled', () => 'rejected')
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
 // A logger that stores its logs with a request, as some apps do after replacing `ctx.vtex.logger`.
@@ -28,9 +30,10 @@ describe('error reports written to a logger that makes requests', () => {
 
   // Every trace is sampled, and the spans stay in memory. The typings of jaeger-client leave the
   // in-memory reporter and `close` out.
+  const spans = new (jaegerClient as any).InMemoryReporter()
   const jaeger = jaegerClient.initTracer(
     { serviceName: 'reporting-scope-test', sampler: { type: 'const', param: 1 } },
-    { reporter: new (jaegerClient as any).InMemoryReporter() }
+    { reporter: spans }
   )
 
   beforeAll(async () => {
@@ -38,6 +41,12 @@ describe('error reports written to a logger that makes requests', () => {
       received++
       req.resume()
       req.on('end', () => {
+        if (req.url?.startsWith('/ok')) {
+          res.statusCode = 200
+          res.setHeader('content-type', 'application/json')
+          res.end('{}')
+          return
+        }
         res.statusCode = 403
         res.setHeader('content-type', 'application/json')
         res.end(JSON.stringify({ code: 'Forbidden', message: 'cannot perform action POST' }))
@@ -67,7 +76,10 @@ describe('error reports written to a logger that makes requests', () => {
   }
 
   // An HttpClient on a sampled trace, as the runtime builds it for one request of an app.
-  const clientOnSampledTrace = (makeLogger: (client: () => HttpClient) => { error: (log: any) => void }) => {
+  const clientOnSampledTrace = (
+    makeLogger: (client: () => HttpClient) => { error: (log: any) => void; warn?: (log: any) => void },
+    options: { concurrency?: number; memoryCache?: any } = {}
+  ) => {
     const span = jaeger.startSpan('incoming-request')
     const tracer = new UserLandTracer(jaeger, span)
     tracer.lockFallbackSpan()
@@ -84,7 +96,7 @@ describe('error reports written to a logger that makes requests', () => {
     }
     let client: HttpClient
     context.logger = makeLogger(() => client)
-    client = new HttpClient({ ...context, baseURL, retries: 0, timeout: 5000 })
+    client = new HttpClient({ ...context, baseURL, retries: 0, timeout: 5000, ...options })
     return client
   }
 
@@ -134,5 +146,118 @@ describe('error reports written to a logger that makes requests', () => {
 
     expect(reported).toHaveLength(2)
     expect(received).toBe(2)
+  })
+
+  it('keeps the requests of the logger out of the reports when they wait in the concurrency queue', async () => {
+    const client = clientOnSampledTrace(storingLogger, { concurrency: 1 })
+
+    // The writes of the logger are queued behind the requests of the app, and start when one of them finishes.
+    const results = await Promise.all([
+      outcome(client.post('/documents', { name: 'first' })),
+      outcome(client.post('/documents', { name: 'second' })),
+      outcome(client.post('/documents', { name: 'third' })),
+    ])
+    await settle()
+
+    expect(results).toEqual(['rejected', 'rejected', 'rejected'])
+    expect(reported).toHaveLength(3)
+    expect(refusedWrites).toHaveLength(3)
+    expect(received).toBe(6)
+  })
+
+  it('reports the requests of the app that wait in the concurrency queue behind a request of the logger', async () => {
+    const client = clientOnSampledTrace(storingLogger, { concurrency: 2 })
+
+    // The first failure makes the logger write, and that write takes a slot. The next requests of the app
+    // are queued while it is in flight, and some of them start when it finishes.
+    await expect(client.post('/documents', { name: 'first' })).rejects.toThrow()
+    const results = await Promise.all([
+      outcome(client.post('/documents', { name: 'second' })),
+      outcome(client.post('/documents', { name: 'third' })),
+      outcome(client.post('/documents', { name: 'fourth' })),
+    ])
+    await settle()
+
+    expect(results).toEqual(['rejected', 'rejected', 'rejected'])
+    expect(reported).toHaveLength(4)
+    expect(refusedWrites).toHaveLength(4)
+    expect(received).toBe(8)
+  })
+
+  it('does not report the failure of a request made by a logger that extends the platform one', async () => {
+    // Apps customize the context logger by extending `Logger` or patching its methods, which keeps it an instance.
+    const client = clientOnSampledTrace(getClient =>
+      Object.assign(Object.create(Logger.prototype), { error: storingLogger(getClient).error })
+    )
+
+    await expect(client.post('/documents', { name: 'value' })).rejects.toThrow()
+    await settle()
+
+    expect(received).toBe(2)
+    expect(reported).toHaveLength(1)
+    expect(refusedWrites).toHaveLength(1)
+  })
+
+  // A cache whose storage fails on every read and write.
+  const failingCache = () => ({
+    get: async () => { throw new Error('cache unavailable') },
+    has: async () => { throw new Error('cache unavailable') },
+    set: async () => { throw new Error('cache unavailable') },
+  })
+
+  it('does not warn the logger of cache failures in the requests it makes while warning', async () => {
+    const warnings: Array<Entry> = []
+    const client = clientOnSampledTrace(
+      getClient => ({
+        error: (log: any) => reported.push(log),
+        warn: (log: any) => {
+          warnings.push(log)
+          if (warnings.length >= MAX_LOGS) {
+            return
+          }
+          // The logger stores its warnings with a cacheable request of the same client.
+          getClient().get('/ok/logs').catch(() => undefined)
+        },
+      }),
+      { memoryCache: failingCache() }
+    )
+
+    await client.get('/ok/documents')
+    await settle()
+
+    // The failed read of the request of the app; the one request the logger made is not warned about.
+    expect(warnings.map(warning => warning.message)).toEqual(['Error reading from the HttpClient cache'])
+    expect(received).toBe(2)
+  })
+
+  it('answers a cacheable request when the cache fails and the logger throws', async () => {
+    const client = clientOnSampledTrace(
+      () => ({
+        error: (log: any) => reported.push(log),
+        warn: () => {
+          throw new Error('logger failed')
+        },
+      }),
+      { memoryCache: failingCache() }
+    )
+
+    await expect(client.get('/ok/documents')).resolves.toEqual({})
+  })
+
+  it('rejects with the failure of the request and finishes its span when the logger throws', async () => {
+    const error = jest.fn(() => {
+      throw new Error('logger failed')
+    })
+    const client = clientOnSampledTrace(() => ({ error }))
+    const finished = spans.spans.length
+
+    await expect(client.post('/documents', { name: 'value' })).rejects.toThrow('Request failed with status code 403')
+
+    const requestSpans = spans.spans.slice(finished).filter((span: any) => span._operationName === 'http-request')
+    expect(requestSpans).toHaveLength(1)
+    const events = requestSpans[0]._logs.map((log: any) => log.fields.find((f: any) => f.key === 'event')?.value)
+    expect(events.filter(Boolean)).toEqual(['error', 'logger-error'])
+    // Called once for the failure, not again by each outer span it goes through.
+    expect(error).toHaveBeenCalledTimes(1)
   })
 })

@@ -101,6 +101,34 @@ describe('graphqlError', () => {
     expect(ctx.vtex.logger.log.mock.calls[0][0].stack).toEqual(expect.stringContaining('resolver failed'))
   })
 
+  it('writes the log as an error report, so failures of requests the logger makes are not reported to it', async () => {
+    let graphqlError: typeof import('./error').graphqlError
+    let isReportingError: () => boolean
+    jest.resetModules()
+    jest.isolateModules(() => {
+      graphqlError = require('./error').graphqlError
+      isReportingError = require('../../../../../tracing/errorReporting/reportingScope').isReportingError
+    })
+    const ctx = buildCtx()
+    const inScope: boolean[] = []
+    ctx.vtex.logger.log.mockImplementation(() => inScope.push(isReportingError()))
+
+    await graphqlError!(ctx as any, throwing())
+
+    expect(inScope).toEqual([true])
+  })
+
+  it('builds the response when the logger throws', async () => {
+    const ctx = buildCtx()
+    ctx.vtex.logger.log.mockImplementation(() => {
+      throw new Error('logger failed')
+    })
+
+    await loadGraphqlError()(ctx as any, throwing())
+
+    expect(JSON.stringify(ctx.graphql.graphqlResponse)).toContain('resolver failed')
+  })
+
   it('keeps the stack in a linked app', async () => {
     process.env.VTEX_APP_LINK = 'vendor.app@0.0.1'
     const ctx = buildCtx()
