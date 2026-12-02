@@ -8,7 +8,7 @@ import {
   TooManyRequestsError,
   tooManyRequestsStatus,
 } from '../../../../../errors/TooManyRequestsError'
-import { whileReportingError } from '../../../../../tracing/errorReporting/reportingScope'
+import { noteLoggerFailure, whileReportingError } from '../../../../../tracing/errorReporting/reportingScope'
 import { cleanError, SENSITIVE_EXCEPTION_FIELDS } from '../../../../../utils/error'
 import { sanitizeErrors, toLoggableError } from '../../../../../utils/responseSanitizer'
 import { LogLevel } from '../../../../logger'
@@ -85,8 +85,9 @@ const logAndRemoveSensitiveData = <
   // error are kept out of the error reports, as for the ones of HttpClient.
   try {
     whileReportingError(() => ctx.vtex.logger.log(log, level))
-  } catch {
+  } catch (loggerError) {
     // Logging must not change the response.
+    noteLoggerFailure(loggerError)
   }
   if (!LINKED) {
     SENSITIVE_EXCEPTION_FIELDS.forEach(field => {

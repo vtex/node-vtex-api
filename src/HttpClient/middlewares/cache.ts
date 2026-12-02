@@ -5,7 +5,7 @@ import { CacheLayer } from '../../caches/CacheLayer'
 import { HeaderKeys } from '../../constants'
 import { IOContext } from '../../service/worker/runtime/typings'
 import { ErrorReport } from '../../tracing'
-import { isReportingError, whileReportingError } from '../../tracing/errorReporting/reportingScope'
+import { isReportingError, noteLoggerFailure, whileReportingError } from '../../tracing/errorReporting/reportingScope'
 import { HttpLogEvents } from '../../tracing/LogEvents'
 import { HttpCacheLogFields } from '../../tracing/LogFields'
 import { CustomHttpTags } from '../../tracing/Tags'
@@ -95,8 +95,9 @@ const warnCacheError = (logger: IOContext['logger'] | undefined, message: string
   }
   try {
     whileReportingError(() => logger.warn({ message, error }))
-  } catch {
+  } catch (loggerError) {
     // Logging must not change the response.
+    noteLoggerFailure(loggerError)
   }
 }
 

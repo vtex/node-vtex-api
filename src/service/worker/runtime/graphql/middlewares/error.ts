@@ -6,7 +6,7 @@ import {
   cancelledErrorCode,
   cancelledRequestStatus,
 } from '../../../../../errors/RequestCancelledError'
-import { whileReportingError } from '../../../../../tracing/errorReporting/reportingScope'
+import { noteLoggerFailure, whileReportingError } from '../../../../../tracing/errorReporting/reportingScope'
 import { redactKnownSecrets } from '../../../../../utils/stringRedactor'
 import { LogLevel } from '../../../../logger'
 import { IOContext } from '../../typings'
@@ -105,8 +105,9 @@ const createLogErrorToSplunk = (vtex: IOContext) => (err: any) => {
     // Requests the logger makes while reporting the error are kept out of the error reports.
     try {
       whileReportingError(() => logger.log(log, level))
-    } catch {
+    } catch (loggerError) {
       // Logging must not change the response.
+      noteLoggerFailure(loggerError)
     }
   } finally {
     if (!LINKED) {

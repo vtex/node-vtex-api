@@ -24,6 +24,14 @@ export const isReportingError = () => scope?.getStore() === true
 export const whileReportingError = <R>(write: () => R): R => (scope ? scope.run(true, write) : write())
 
 /**
+ * Says on the process output that a logger threw while reporting an error, where the caller keeps going
+ * without it. Only the name of the thrown value is written: its message may carry what the logger was writing.
+ */
+export const noteLoggerFailure = (loggerError: unknown) => {
+  console.error('[node-vtex-api error] the logger threw while reporting an error', (loggerError as Error)?.name)
+}
+
+/**
  * Binds `fn` to whether the current context is reporting an error, so it keeps that when it runs from another
  * context. A queue such as the `concurrency` limit of `HttpClient` starts a waiting request when the previous
  * one finishes, inside the context of that one: without this, a request of the app queued behind one of the

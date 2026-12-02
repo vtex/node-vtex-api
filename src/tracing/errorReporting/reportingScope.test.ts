@@ -230,18 +230,22 @@ describe('error reports written to a logger that makes requests', () => {
     expect(received).toBe(2)
   })
 
-  it('answers a cacheable request when the cache fails and the logger throws', async () => {
+  it('answers a cacheable request when the cache fails and the logger throws, and says so on the process output', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
     const client = clientOnSampledTrace(
       () => ({
         error: (log: any) => reported.push(log),
         warn: () => {
-          throw new Error('logger failed')
+          throw new TypeError('logger failed with a-credential')
         },
       }),
       { memoryCache: failingCache() }
     )
 
     await expect(client.get('/ok/documents')).resolves.toEqual({})
+    expect(consoleError).toHaveBeenCalledWith('[node-vtex-api error] the logger threw while reporting an error', 'TypeError')
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('a-credential')
+    consoleError.mockRestore()
   })
 
   it('rejects with the failure of the request and finishes its span when the logger throws', async () => {

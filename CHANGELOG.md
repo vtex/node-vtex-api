@@ -17,10 +17,11 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
   made the request, and failures the logger did not start are reported as before. This covers the error
   reports of `HttpClient`, the logs of the HTTP and GraphQL error middlewares and the cache warnings of
   `HttpClient`, and holds for requests that wait in the `concurrency` queue.
-- A logger that throws while an error is reported no longer changes the outcome: an `HttpClient`
+- A logger that throws synchronously while an error is reported no longer changes the outcome: an `HttpClient`
   failure still rejects with its own error, is reported once and finishes its span; the HTTP and
   GraphQL error middlewares still build their response; and a cacheable request still falls back to
-  the upstream or returns its response.
+  the upstream or returns its response. In these last paths, the process output says that the logger
+  threw, with only the name of what it threw.
 
 ## [7.6.4]
 

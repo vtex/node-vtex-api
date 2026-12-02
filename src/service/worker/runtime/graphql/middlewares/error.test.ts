@@ -118,15 +118,19 @@ describe('graphqlError', () => {
     expect(inScope).toEqual([true])
   })
 
-  it('builds the response when the logger throws', async () => {
+  it('builds the response when the logger throws, and says so on the process output', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
     const ctx = buildCtx()
     ctx.vtex.logger.log.mockImplementation(() => {
-      throw new Error('logger failed')
+      throw new TypeError('logger failed with a-credential')
     })
 
     await loadGraphqlError()(ctx as any, throwing())
 
     expect(JSON.stringify(ctx.graphql.graphqlResponse)).toContain('resolver failed')
+    expect(consoleError).toHaveBeenCalledWith('[node-vtex-api error] the logger threw while reporting an error', 'TypeError')
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('a-credential')
+    consoleError.mockRestore()
   })
 
   it('keeps the stack in a linked app', async () => {

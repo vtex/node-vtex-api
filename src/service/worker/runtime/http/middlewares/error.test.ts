@@ -102,17 +102,20 @@ describe('error middleware', () => {
     expect(inScope).toEqual([true])
   })
 
-  it('answers with the thrown error when the logger throws', async () => {
-    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+  it('answers with the thrown error when the logger throws, and says so on the process output', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
     const thrown: any = new Error('handler failed')
     thrown.status = 409
 
     const res = await serve(async () => { throw thrown }, {
-      logger: { log: () => { throw new Error('logger failed') } },
+      logger: { log: () => { throw new TypeError('logger failed with a-credential') } },
     })
 
     expect(res.status).toBe(409)
     expect(res.data).toMatchObject({ message: 'handler failed' })
+    // Only the name of what the logger threw, which may carry what it was writing.
+    expect(consoleError).toHaveBeenCalledWith('[node-vtex-api error] the logger threw while reporting an error', 'TypeError')
+    expect(inspect(consoleError.mock.calls)).not.toContain('a-credential')
   })
 
   describe('the body it builds from a thrown value', () => {
