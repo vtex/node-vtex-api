@@ -24,11 +24,26 @@ export const isReportingError = () => scope?.getStore() === true
 export const whileReportingError = <R>(write: () => R): R => (scope ? scope.run(true, write) : write())
 
 /**
- * Says on the process output that a logger threw while reporting an error, where the caller keeps going
- * without it. Only the name of the thrown value is written: its message may carry what the logger was writing.
+ * Writes an error report with `write`, inside the reporting scope. A logger an app supplied may throw: that
+ * must not change what the caller does next, so it is caught, said on the process output and `onFailure` is
+ * called. Nothing of what the logger threw is read: it may carry what the logger was writing, and reading it
+ * may itself throw. Neither the process output nor `onFailure` may throw from here either.
  */
-export const noteLoggerFailure = (loggerError: unknown) => {
-  console.error('[node-vtex-api error] the logger threw while reporting an error', (loggerError as Error)?.name)
+export const writeErrorReport = (write: () => void, onFailure?: () => void) => {
+  try {
+    whileReportingError(write)
+  } catch {
+    try {
+      console.error('[node-vtex-api error] the logger threw while reporting an error')
+    } catch {
+      // The process output is unavailable: there is nowhere else to say it.
+    }
+    try {
+      onFailure?.()
+    } catch {
+      // A diagnostic of the failure must not replace what is being reported.
+    }
+  }
 }
 
 /**

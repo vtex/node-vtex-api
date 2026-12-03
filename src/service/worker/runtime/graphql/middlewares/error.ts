@@ -6,7 +6,7 @@ import {
   cancelledErrorCode,
   cancelledRequestStatus,
 } from '../../../../../errors/RequestCancelledError'
-import { noteLoggerFailure, whileReportingError } from '../../../../../tracing/errorReporting/reportingScope'
+import { writeErrorReport } from '../../../../../tracing/errorReporting/reportingScope'
 import { redactKnownSecrets } from '../../../../../utils/stringRedactor'
 import { LogLevel } from '../../../../logger'
 import { IOContext } from '../../typings'
@@ -103,12 +103,8 @@ const createLogErrorToSplunk = (vtex: IOContext) => (err: any) => {
       level = LogLevel.Error
     }
     // Requests the logger makes while reporting the error are kept out of the error reports.
-    try {
-      whileReportingError(() => logger.log(log, level))
-    } catch (loggerError) {
-      // Logging must not change the response.
-      noteLoggerFailure(loggerError)
-    }
+    // A logger that throws does not change the response.
+    writeErrorReport(() => logger.log(log, level))
   } finally {
     if (!LINKED) {
       // Already logged above. The response must not carry them.

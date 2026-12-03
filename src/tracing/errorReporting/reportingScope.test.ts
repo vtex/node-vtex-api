@@ -8,6 +8,7 @@ import { AddressInfo } from 'net'
 import { HttpClient } from '../../HttpClient'
 import { Logger } from '../../service/logger/logger'
 import { UserLandTracer } from '../UserLandTracer'
+import { writeErrorReport } from './reportingScope'
 
 const listen = (server: Server) =>
   new Promise<string>(resolve => server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)))
@@ -243,14 +244,15 @@ describe('error reports written to a logger that makes requests', () => {
     )
 
     await expect(client.get('/ok/documents')).resolves.toEqual({})
-    expect(consoleError).toHaveBeenCalledWith('[node-vtex-api error] the logger threw while reporting an error', 'TypeError')
+    expect(consoleError).toHaveBeenCalledWith('[node-vtex-api error] the logger threw while reporting an error')
     expect(JSON.stringify(consoleError.mock.calls)).not.toContain('a-credential')
     consoleError.mockRestore()
   })
 
   it('rejects with the failure of the request and finishes its span when the logger throws', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
     const error = jest.fn(() => {
-      throw new Error('logger failed')
+      throw new TypeError('logger failed with a-credential')
     })
     const client = clientOnSampledTrace(() => ({ error }))
     const finished = spans.spans.length
@@ -259,9 +261,77 @@ describe('error reports written to a logger that makes requests', () => {
 
     const requestSpans = spans.spans.slice(finished).filter((span: any) => span._operationName === 'http-request')
     expect(requestSpans).toHaveLength(1)
-    const events = requestSpans[0]._logs.map((log: any) => log.fields.find((f: any) => f.key === 'event')?.value)
-    expect(events.filter(Boolean)).toEqual(['error', 'logger-error'])
+    const logs = requestSpans[0]._logs.map((log: any) =>
+      Object.fromEntries(log.fields.map((field: any) => [field.key, field.value]))
+    )
+    expect(logs.map((log: any) => log.event).filter(Boolean)).toEqual(['error', 'logger-error'])
+    // Nothing of what the logger threw, on the span or on the process output: it may carry what the logger was writing.
+    expect(logs.find((log: any) => log.event === 'logger-error')).toEqual({ event: 'logger-error' })
+    expect(JSON.stringify(logs)).not.toContain('a-credential')
+    expect(consoleError).toHaveBeenCalledWith('[node-vtex-api error] the logger threw while reporting an error')
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('a-credential')
     // Called once for the failure, not again by each outer span it goes through.
     expect(error).toHaveBeenCalledTimes(1)
+    consoleError.mockRestore()
+  })
+})
+
+describe('writeErrorReport', () => {
+  const MESSAGE = '[node-vtex-api error] the logger threw while reporting an error'
+  let consoleError: jest.SpyInstance
+
+  beforeEach(() => {
+    consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+  })
+
+  afterEach(() => consoleError.mockRestore())
+
+  it('writes nothing of what the logger threw, not even its name', () => {
+    const onFailure = jest.fn()
+
+    writeErrorReport(() => {
+      throw { name: 'a-credential', message: 'a-credential' }
+    }, onFailure)
+
+    expect(consoleError).toHaveBeenCalledWith(MESSAGE)
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('a-credential')
+    expect(onFailure).toHaveBeenCalledWith()
+  })
+
+  it('does not throw when what the logger threw throws on being read', () => {
+    const onFailure = jest.fn()
+    const hostile = {
+      get name(): string {
+        throw new Error('read name')
+      },
+      get message(): string {
+        throw new Error('read message')
+      },
+    }
+
+    expect(() =>
+      writeErrorReport(() => {
+        throw hostile
+      }, onFailure)
+    ).not.toThrow()
+    expect(consoleError).toHaveBeenCalledWith(MESSAGE)
+    expect(onFailure).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not throw when onFailure or the process output throws', () => {
+    consoleError.mockImplementation(() => {
+      throw new Error('output closed')
+    })
+    const onFailure = jest.fn(() => {
+      throw new Error('span closed')
+    })
+
+    expect(() =>
+      writeErrorReport(() => {
+        throw new TypeError('logger failed')
+      }, onFailure)
+    ).not.toThrow()
+    // A failing process output does not keep onFailure from running.
+    expect(onFailure).toHaveBeenCalledTimes(1)
   })
 })

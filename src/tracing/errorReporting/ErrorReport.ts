@@ -10,7 +10,7 @@ import { TracingTags } from '..'
 import { IOContext } from '../../service/worker/runtime/typings'
 import { ErrorReportLogFields } from '../LogFields'
 import { getTraceInfo } from '../utils'
-import { isReportingError, whileReportingError } from './reportingScope'
+import { isReportingError, writeErrorReport } from './reportingScope'
 
 export class ErrorReport extends ErrorReportBase {
   /**
@@ -80,16 +80,14 @@ export class ErrorReport extends ErrorReportBase {
     // is reported again, without end. So a failure of something the logger started is not written to
     // the logger: it stays on the span, and still rejects to whoever made the request.
     if (logger && this.shouldLogToSplunk(span) && !isReportingError()) {
-      try {
-        whileReportingError(() => logger.error(serializableError))
-      } catch (loggerError) {
-        // A logger an app supplied may throw. That must not replace the error being reported, nor keep
-        // the caller from finishing the span.
-        span?.log({ event: 'logger-error', [ErrorReportLogFields.ERROR_MESSAGE]: (loggerError as Error)?.message })
-      } finally {
-        // Marked even when the logger throws, so the outer spans of the same failure do not call it again.
-        this.markErrorAsReported()
-      }
+      // A logger that throws must not replace the error being reported, nor keep the caller from finishing
+      // the span.
+      writeErrorReport(
+        () => logger.error(serializableError),
+        () => span?.log({ event: 'logger-error' })
+      )
+      // Marked even when the logger throws, so the outer spans of the same failure do not call it again.
+      this.markErrorAsReported()
     }
 
     return this

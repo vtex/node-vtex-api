@@ -20,8 +20,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 - A logger that throws synchronously while an error is reported no longer changes the outcome: an `HttpClient`
   failure still rejects with its own error, is reported once and finishes its span; the HTTP and
   GraphQL error middlewares still build their response; and a cacheable request still falls back to
-  the upstream or returns its response. In these last paths, the process output says that the logger
-  threw, with only the name of what it threw.
+  the upstream or returns its response. In every path, the process output says that the logger threw,
+  with nothing of what it threw.
 
 ## [7.6.4]
 

@@ -8,7 +8,7 @@ import {
   TooManyRequestsError,
   tooManyRequestsStatus,
 } from '../../../../../errors/TooManyRequestsError'
-import { noteLoggerFailure, whileReportingError } from '../../../../../tracing/errorReporting/reportingScope'
+import { writeErrorReport } from '../../../../../tracing/errorReporting/reportingScope'
 import { cleanError, SENSITIVE_EXCEPTION_FIELDS } from '../../../../../utils/error'
 import { sanitizeErrors, toLoggableError } from '../../../../../utils/responseSanitizer'
 import { LogLevel } from '../../../../logger'
@@ -83,12 +83,8 @@ const logAndRemoveSensitiveData = <
 
   // Use sendLog directly to avoid cleaning error twice. Requests the logger makes while reporting the
   // error are kept out of the error reports, as for the ones of HttpClient.
-  try {
-    whileReportingError(() => ctx.vtex.logger.log(log, level))
-  } catch (loggerError) {
-    // Logging must not change the response.
-    noteLoggerFailure(loggerError)
-  }
+  // A logger that throws does not change the response.
+  writeErrorReport(() => ctx.vtex.logger.log(log, level))
   if (!LINKED) {
     SENSITIVE_EXCEPTION_FIELDS.forEach(field => {
       delete err[field]

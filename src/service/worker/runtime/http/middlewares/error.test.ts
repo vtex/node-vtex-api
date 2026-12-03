@@ -114,7 +114,7 @@ describe('error middleware', () => {
     expect(res.status).toBe(409)
     expect(res.data).toMatchObject({ message: 'handler failed' })
     // Only the name of what the logger threw, which may carry what it was writing.
-    expect(consoleError).toHaveBeenCalledWith('[node-vtex-api error] the logger threw while reporting an error', 'TypeError')
+    expect(consoleError).toHaveBeenCalledWith('[node-vtex-api error] the logger threw while reporting an error')
     expect(inspect(consoleError.mock.calls)).not.toContain('a-credential')
   })
 

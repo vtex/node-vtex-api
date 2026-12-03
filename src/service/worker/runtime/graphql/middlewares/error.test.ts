@@ -128,7 +128,7 @@ describe('graphqlError', () => {
     await loadGraphqlError()(ctx as any, throwing())
 
     expect(JSON.stringify(ctx.graphql.graphqlResponse)).toContain('resolver failed')
-    expect(consoleError).toHaveBeenCalledWith('[node-vtex-api error] the logger threw while reporting an error', 'TypeError')
+    expect(consoleError).toHaveBeenCalledWith('[node-vtex-api error] the logger threw while reporting an error')
     expect(JSON.stringify(consoleError.mock.calls)).not.toContain('a-credential')
     consoleError.mockRestore()
   })
