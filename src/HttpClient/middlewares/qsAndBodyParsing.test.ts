@@ -51,8 +51,9 @@ const requestFrom = (raw: string, contentType: string) => {
 const bracketBody = (count: number) => Array.from({ length: count }, (_, index) => `a[]=v${index}`).join('&')
 
 describe('qs floor and query serialization', () => {
-  it('publishes qs at ^6.16.1 and resolves that floor for the SDK and co-body', () => {
-    expect(publishedPackage.dependencies.qs).toBe('^6.16.1')
+  it('publishes qs at or above the 6.16.1 floor and resolves it for the SDK and co-body', () => {
+    const declaredFloor = String(publishedPackage.dependencies.qs).replace(/^[\^~]/, '')
+    expect(gte(declaredFloor, '6.16.1')).toBe(true)
     expect(gte(qsVersion, '6.16.1')).toBe(true)
 
     const coBodyDir = path.dirname(require.resolve('co-body/package.json'))

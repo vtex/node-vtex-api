@@ -88,6 +88,7 @@ On `master` today:
 - Credential redaction of `HttpClient` errors and response bodies. That work is already in `7.6.4`.
 - The 6.x line. PR 816 covers `qs` there. Axios stays on `0.30.x` on 6.x.
 - The `qs@~6.5.2` copy pulled by the deprecated `request` package. `~6.5.2` cannot take `6.16.1`. It is not the `co-body` path.
+- Forcing `qs >= 6.16.1` on `co-body` for every consumer. `co-body@6.2.0` (latest) still declares `qs@^6.5.2`, and `resolutions` in this package do not reach consumers. An app with a competing older `qs` can have the package manager reuse it for `co-body`. This PR documents the check and the `resolutions`/`overrides` workaround in the CHANGELOG. Follow-up: ask `co-body` to raise its `qs` floor.
 - Publishing the npm release, bumping `service-runtime-node` or the builders, and notifying owners of apps with a pinned `@vtex/api`. Those follow this repository change. Apps keep their own lockfile until they upgrade.
 - Reusing `feat/vsc-1338745-dependency-bumps`. That branch floors `qs` at `^6.15.2`, adds `protobufjs` to this package, and is based on an older `master` (`7.4.1`).
 
