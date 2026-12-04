@@ -23,21 +23,36 @@ export const isReportingError = () => scope?.getStore() === true
  */
 export const whileReportingError = <R>(write: () => R): R => (scope ? scope.run(true, write) : write())
 
-/**
- * Writes an error report with `write`, inside the reporting scope. A logger an app supplied may throw: that
- * must not change what the caller does next, so it is caught, said on the process output and `onFailure` is
- * called. Nothing of what the logger threw is read: it may carry what the logger was writing, and reading it
- * may itself throw. Neither the process output nor `onFailure` may throw from here either.
- */
-export const writeErrorReport = (write: () => void, onFailure?: () => void) => {
+const sayLoggerFailed = () => {
   try {
-    whileReportingError(write)
+    console.error('[node-vtex-api error] the logger threw while reporting an error')
   } catch {
-    try {
-      console.error('[node-vtex-api error] the logger threw while reporting an error')
-    } catch {
-      // The process output is unavailable: there is nowhere else to say it.
+    // The process output is unavailable: there is nowhere else to say it.
+  }
+}
+
+interface WriteErrorReportOptions {
+  /** Called when the logger throws, not when it rejects: by then the caller may have finished its span. */
+  onFailure?: () => void
+  /**
+   * Whether to write inside the reporting scope. Only needed where a failure can be reported to the logger,
+   * that is on a sampled trace: the first time the scope is entered turns on async hooks for the process.
+   */
+  inScope?: boolean
+}
+
+/**
+ * Writes an error report with `write`. A logger that throws or rejects does not change what the caller does
+ * next, and nothing of what it threw is read: it may carry what it was writing.
+ */
+export const writeErrorReport = (write: () => void | PromiseLike<unknown>, { onFailure, inScope = true }: WriteErrorReportOptions = {}) => {
+  try {
+    const written = inScope ? whileReportingError(write) : write()
+    if (written && typeof written.then === 'function') {
+      written.then(undefined, sayLoggerFailed)
     }
+  } catch {
+    sayLoggerFailed()
     try {
       onFailure?.()
     } catch {

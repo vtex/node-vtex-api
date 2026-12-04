@@ -102,9 +102,8 @@ const createLogErrorToSplunk = (vtex: IOContext) => (err: any) => {
     if (!level || !(level === LogLevel.Error || level === LogLevel.Warn)) {
       level = LogLevel.Error
     }
-    // Requests the logger makes while reporting the error are kept out of the error reports.
-    // A logger that throws does not change the response.
-    writeErrorReport(() => logger.log(log, level))
+    // On a sampled trace, the requests the logger makes are kept out of the error reports.
+    writeErrorReport(() => logger.log(log, level), { inScope: vtex.tracer?.isTraceSampled })
   } finally {
     if (!LINKED) {
       // Already logged above. The response must not carry them.

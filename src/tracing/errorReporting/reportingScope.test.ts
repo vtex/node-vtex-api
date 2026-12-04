@@ -8,7 +8,7 @@ import { AddressInfo } from 'net'
 import { HttpClient } from '../../HttpClient'
 import { Logger } from '../../service/logger/logger'
 import { UserLandTracer } from '../UserLandTracer'
-import { writeErrorReport } from './reportingScope'
+import { isReportingError, writeErrorReport } from './reportingScope'
 
 const listen = (server: Server) =>
   new Promise<string>(resolve => server.listen(0, '127.0.0.1', () => resolve(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)))
@@ -291,7 +291,7 @@ describe('writeErrorReport', () => {
 
     writeErrorReport(() => {
       throw { name: 'a-credential', message: 'a-credential' }
-    }, onFailure)
+    }, { onFailure })
 
     expect(consoleError).toHaveBeenCalledWith(MESSAGE)
     expect(JSON.stringify(consoleError.mock.calls)).not.toContain('a-credential')
@@ -312,7 +312,7 @@ describe('writeErrorReport', () => {
     expect(() =>
       writeErrorReport(() => {
         throw hostile
-      }, onFailure)
+      }, { onFailure })
     ).not.toThrow()
     expect(consoleError).toHaveBeenCalledWith(MESSAGE)
     expect(onFailure).toHaveBeenCalledTimes(1)
@@ -329,9 +329,58 @@ describe('writeErrorReport', () => {
     expect(() =>
       writeErrorReport(() => {
         throw new TypeError('logger failed')
-      }, onFailure)
+      }, { onFailure })
     ).not.toThrow()
     // A failing process output does not keep onFailure from running.
     expect(onFailure).toHaveBeenCalledTimes(1)
   })
+
+  it('says on the process output when the logger rejects, and handles the rejection', async () => {
+    const unhandled = jest.fn()
+    process.on('unhandledRejection', unhandled)
+    const onFailure = jest.fn()
+
+    writeErrorReport(() => Promise.reject(new TypeError('logger failed with a-credential')) as any, { onFailure })
+    await sleep(10)
+
+    process.off('unhandledRejection', unhandled)
+    expect(unhandled).not.toHaveBeenCalled()
+    expect(consoleError).toHaveBeenCalledWith(MESSAGE)
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('a-credential')
+    // By then the caller may have finished its span.
+    expect(onFailure).not.toHaveBeenCalled()
+  })
+
+  it('says nothing when the logger resolves', async () => {
+    writeErrorReport(() => Promise.resolve() as any)
+    await sleep(10)
+
+    expect(consoleError).not.toHaveBeenCalled()
+  })
+
+  it('does not throw when what the logger returns throws on being read', () => {
+    const hostile = {
+      get then(): unknown {
+        throw new Error('read then')
+      },
+    }
+
+    expect(() => writeErrorReport(() => hostile as any)).not.toThrow()
+  })
+
+
+  it('writes outside the scope when asked, and still does not throw when the logger throws', () => {
+    const inScope: boolean[] = []
+
+    writeErrorReport(() => { inScope.push(isReportingError()) }, { inScope: false })
+    expect(() =>
+      writeErrorReport(() => {
+        throw new TypeError('logger failed')
+      }, { inScope: false })
+    ).not.toThrow()
+
+    expect(inScope).toEqual([false])
+    expect(consoleError).toHaveBeenCalledWith(MESSAGE)
+  })
+
 })

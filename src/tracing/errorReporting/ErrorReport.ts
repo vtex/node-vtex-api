@@ -74,19 +74,10 @@ export class ErrorReport extends ErrorReportBase {
       [ErrorReportLogFields.ERROR_CODE]: serializableError.code,
     })
 
-    // The logger comes from the request context, and an app may have replaced it with one that makes
-    // requests of its own (to store its logs, for instance). When such a request fails on a sampled
-    // trace, reporting that failure through the same logger makes another request, which fails and
-    // is reported again, without end. So a failure of something the logger started is not written to
-    // the logger: it stays on the span, and still rejects to whoever made the request.
+    // A failure of a request the logger made is not written to it again: that would loop without end.
     if (logger && this.shouldLogToSplunk(span) && !isReportingError()) {
-      // A logger that throws must not replace the error being reported, nor keep the caller from finishing
-      // the span.
-      writeErrorReport(
-        () => logger.error(serializableError),
-        () => span?.log({ event: 'logger-error' })
-      )
-      // Marked even when the logger throws, so the outer spans of the same failure do not call it again.
+      writeErrorReport(() => logger.error(serializableError), { onFailure: () => span?.log({ event: 'logger-error' }) })
+      // Even when the logger throws, so the outer spans do not call it again.
       this.markErrorAsReported()
     }
 

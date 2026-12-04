@@ -101,7 +101,10 @@ describe('graphqlError', () => {
     expect(ctx.vtex.logger.log.mock.calls[0][0].stack).toEqual(expect.stringContaining('resolver failed'))
   })
 
-  it('writes the log as an error report, so failures of requests the logger makes are not reported to it', async () => {
+  it.each([
+    ['as an error report on a sampled trace, so failures of requests the logger makes are not reported to it', true],
+    ['outside the reporting scope on a trace that is not sampled', false],
+  ])('writes the log %s', async (_, sampled) => {
     let graphqlError: typeof import('./error').graphqlError
     let isReportingError: () => boolean
     jest.resetModules()
@@ -110,12 +113,13 @@ describe('graphqlError', () => {
       isReportingError = require('../../../../../tracing/errorReporting/reportingScope').isReportingError
     })
     const ctx = buildCtx()
+    ;(ctx.vtex as any).tracer = { isTraceSampled: sampled }
     const inScope: boolean[] = []
     ctx.vtex.logger.log.mockImplementation(() => inScope.push(isReportingError()))
 
     await graphqlError!(ctx as any, throwing())
 
-    expect(inScope).toEqual([true])
+    expect(inScope).toEqual([sampled])
   })
 
   it('builds the response when the logger throws, and says so on the process output', async () => {

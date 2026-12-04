@@ -81,10 +81,9 @@ const logAndRemoveSensitiveData = <
     status,
   }
 
-  // Use sendLog directly to avoid cleaning error twice. Requests the logger makes while reporting the
-  // error are kept out of the error reports, as for the ones of HttpClient.
-  // A logger that throws does not change the response.
-  writeErrorReport(() => ctx.vtex.logger.log(log, level))
+  // Use sendLog directly to avoid cleaning error twice. On a sampled trace, the requests the logger makes
+  // are kept out of the error reports.
+  writeErrorReport(() => ctx.vtex.logger.log(log, level), { inScope: ctx.vtex.tracer?.isTraceSampled })
   if (!LINKED) {
     SENSITIVE_EXCEPTION_FIELDS.forEach(field => {
       delete err[field]

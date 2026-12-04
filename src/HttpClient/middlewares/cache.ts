@@ -86,9 +86,7 @@ interface CacheOptions {
   asyncSet?: boolean
 }
 
-// A failure of the cache is written to the logger as an error report. When it happens in a request the logger
-// made while reporting, it is not written again: a logger that uses a cacheable client over a failing cache
-// would otherwise warn, request, fail and warn without end. A logger that throws does not fail the request.
+// Not warned inside a request the logger made: a logger with a cacheable client over a failing cache would loop.
 const warnCacheError = (logger: IOContext['logger'] | undefined, message: string, error: unknown) => {
   if (!logger || isReportingError()) {
     return
