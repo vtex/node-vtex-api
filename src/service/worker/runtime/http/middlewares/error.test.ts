@@ -117,6 +117,17 @@ describe('error middleware', () => {
     expect(inScope).toEqual([false])
   })
 
+  it('writes the log outside the reporting scope when there is no tracer', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const inScope: boolean[] = []
+
+    await serve(async () => { throw new Error('handler failed') }, {
+      logger: { log: jest.fn(() => inScope.push(isReportingError())) },
+    })
+
+    expect(inScope).toEqual([false])
+  })
+
   it('answers with the thrown error when the logger throws, and says so on the process output', async () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
     const thrown: any = new Error('handler failed')

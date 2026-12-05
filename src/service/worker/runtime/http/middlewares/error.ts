@@ -83,7 +83,7 @@ const logAndRemoveSensitiveData = <
 
   // Use sendLog directly to avoid cleaning error twice. On a sampled trace, the requests the logger makes
   // are kept out of the error reports.
-  writeErrorReport(() => ctx.vtex.logger.log(log, level), { inScope: ctx.vtex.tracer?.isTraceSampled })
+  writeErrorReport(() => ctx.vtex.logger.log(log, level), { inScope: !!ctx.vtex.tracer?.isTraceSampled })
   if (!LINKED) {
     SENSITIVE_EXCEPTION_FIELDS.forEach(field => {
       delete err[field]

@@ -64,12 +64,9 @@ const onResponseError = (err: ExtendedAxiosError) => {
   }
 
   const { requestSpan } = err.config.tracing
-  try {
-    injectResponseInfoOnSpan(requestSpan, err.response)
-    ErrorReport.create({ originalError: err }).injectOnSpan(requestSpan, err.config.tracing.logger)
-  } finally {
-    requestSpan.finish()
-  }
+  injectResponseInfoOnSpan(requestSpan, err.response)
+  ErrorReport.create({ originalError: err }).injectOnSpan(requestSpan, err.config.tracing.logger)
+  requestSpan.finish()
   return Promise.reject(err)
 }
 

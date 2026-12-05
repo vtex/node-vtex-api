@@ -87,6 +87,7 @@ interface CacheOptions {
 }
 
 // Not warned inside a request the logger made: a logger with a cacheable client over a failing cache would loop.
+// The logger comes from `ctx.tracing`, set only on sampled traces, so the scope is entered only there, as elsewhere.
 const warnCacheError = (logger: IOContext['logger'] | undefined, message: string, error: unknown) => {
   if (!logger || isReportingError()) {
     return
