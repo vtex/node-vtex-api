@@ -101,6 +101,43 @@ describe('graphqlError', () => {
     expect(ctx.vtex.logger.log.mock.calls[0][0].stack).toEqual(expect.stringContaining('resolver failed'))
   })
 
+  it.each([
+    ['as an error report on a sampled trace, so failures of requests the logger makes are not reported to it', true],
+    ['outside the reporting scope on a trace that is not sampled', false],
+    ['outside the reporting scope when there is no tracer', undefined],
+  ])('writes the log %s', async (_, sampled) => {
+    let graphqlError: typeof import('./error').graphqlError
+    let isReportingError: () => boolean
+    jest.resetModules()
+    jest.isolateModules(() => {
+      graphqlError = require('./error').graphqlError
+      isReportingError = require('../../../../../tracing/errorReporting/reportingScope').isReportingError
+    })
+    const ctx = buildCtx()
+    ;(ctx.vtex as any).tracer = sampled === undefined ? undefined : { isTraceSampled: sampled }
+    const inScope: boolean[] = []
+    ctx.vtex.logger.log.mockImplementation(() => inScope.push(isReportingError()))
+
+    await graphqlError!(ctx as any, throwing())
+
+    expect(inScope).toEqual([sampled === true])
+  })
+
+  it('builds the response when the logger throws, and says so on the process output', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const ctx = buildCtx()
+    ctx.vtex.logger.log.mockImplementation(() => {
+      throw new TypeError('logger failed with a-credential')
+    })
+
+    await loadGraphqlError()(ctx as any, throwing())
+
+    expect(JSON.stringify(ctx.graphql.graphqlResponse)).toContain('resolver failed')
+    expect(consoleError).toHaveBeenCalledWith('[node-vtex-api error] the logger threw while reporting an error')
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('a-credential')
+    consoleError.mockRestore()
+  })
+
   it('keeps the stack in a linked app', async () => {
     process.env.VTEX_APP_LINK = 'vendor.app@0.0.1'
     const ctx = buildCtx()

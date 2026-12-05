@@ -5,6 +5,7 @@ import { CacheLayer } from '../../caches/CacheLayer'
 import { HeaderKeys } from '../../constants'
 import { IOContext } from '../../service/worker/runtime/typings'
 import { ErrorReport } from '../../tracing'
+import { isReportingError, writeErrorReport } from '../../tracing/errorReporting/reportingScope'
 import { HttpLogEvents } from '../../tracing/LogEvents'
 import { HttpCacheLogFields } from '../../tracing/LogFields'
 import { CustomHttpTags } from '../../tracing/Tags'
@@ -85,6 +86,15 @@ interface CacheOptions {
   asyncSet?: boolean
 }
 
+// Not warned inside a request the logger made: a logger with a cacheable client over a failing cache would loop.
+// The logger comes from `ctx.tracing`, set only on sampled traces, so the scope is entered only there, as elsewhere.
+const warnCacheError = (logger: IOContext['logger'] | undefined, message: string, error: unknown) => {
+  if (!logger || isReportingError()) {
+    return
+  }
+  writeErrorReport(() => logger.warn({ message, error }))
+}
+
 export const cacheMiddleware = ({ type, storage, asyncSet }: CacheOptions) => {
   const CACHE_RESULT_TAG = type === CacheType.Disk ? CustomHttpTags.HTTP_DISK_CACHE_RESULT : CustomHttpTags.HTTP_MEMORY_CACHE_RESULT
   const cacheType = CacheTypeNames[type]
@@ -115,7 +125,7 @@ export const cacheMiddleware = ({ type, storage, asyncSet }: CacheOptions) => {
       cached = cacheHasWithSegment ? await storage.get(keyWithSegment) : await storage.get(key)
     } catch (error: any) {
       ErrorReport.create({ originalError: error }).injectOnSpan(cacheReadSpan)
-      logger?.warn({ message: 'Error reading from the HttpClient cache', error })
+      warnCacheError(logger, 'Error reading from the HttpClient cache', error)
     } finally {
       cacheReadSpan?.finish()
     }
@@ -252,7 +262,7 @@ export const cacheMiddleware = ({ type, storage, asyncSet }: CacheOptions) => {
         }
       } catch (error: any) {
         ErrorReport.create({ originalError: error }).injectOnSpan(cacheWriteSpan)
-        logger?.warn({ message: 'Error writing to the HttpClient cache', error })
+        warnCacheError(logger, 'Error writing to the HttpClient cache', error)
       } finally {
         cacheWriteSpan?.finish()
       }

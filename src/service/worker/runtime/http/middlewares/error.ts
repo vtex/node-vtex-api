@@ -8,6 +8,7 @@ import {
   TooManyRequestsError,
   tooManyRequestsStatus,
 } from '../../../../../errors/TooManyRequestsError'
+import { writeErrorReport } from '../../../../../tracing/errorReporting/reportingScope'
 import { cleanError, SENSITIVE_EXCEPTION_FIELDS } from '../../../../../utils/error'
 import { sanitizeErrors, toLoggableError } from '../../../../../utils/responseSanitizer'
 import { LogLevel } from '../../../../logger'
@@ -80,8 +81,9 @@ const logAndRemoveSensitiveData = <
     status,
   }
 
-  // Use sendLog directly to avoid cleaning error twice.
-  ctx.vtex.logger.log(log, level)
+  // Use sendLog directly to avoid cleaning error twice. On a sampled trace, the requests the logger makes
+  // are kept out of the error reports.
+  writeErrorReport(() => ctx.vtex.logger.log(log, level), { inScope: !!ctx.vtex.tracer?.isTraceSampled })
   if (!LINKED) {
     SENSITIVE_EXCEPTION_FIELDS.forEach(field => {
       delete err[field]

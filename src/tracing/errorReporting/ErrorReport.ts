@@ -10,6 +10,7 @@ import { TracingTags } from '..'
 import { IOContext } from '../../service/worker/runtime/typings'
 import { ErrorReportLogFields } from '../LogFields'
 import { getTraceInfo } from '../utils'
+import { isReportingError, writeErrorReport } from './reportingScope'
 
 export class ErrorReport extends ErrorReportBase {
   /**
@@ -41,7 +42,9 @@ export class ErrorReport extends ErrorReportBase {
   /**
    * Inject information about the error wrapped by this ErrorReport
    * instance on the provided Span. If a logger is provided and the
-   * span is part of a **sampled** trace, then the error will be logged.
+   * span is part of a **sampled** trace, then the error will be logged,
+   * unless it is the failure of an operation that the logger started
+   * while writing another error report.
    */
   public injectOnSpan(span?: Span, logger?: IOContext['logger']) {
     span?.setTag(TracingTags.ERROR, 'true')
@@ -71,8 +74,10 @@ export class ErrorReport extends ErrorReportBase {
       [ErrorReportLogFields.ERROR_CODE]: serializableError.code,
     })
 
-    if (logger && this.shouldLogToSplunk(span)) {
-      logger.error(serializableError)
+    // A failure of a request the logger made is not written to it again: that would loop without end.
+    if (logger && this.shouldLogToSplunk(span) && !isReportingError()) {
+      writeErrorReport(() => logger.error(serializableError), { onFailure: () => span?.log({ event: 'logger-error' }) })
+      // Even when the logger throws, so the outer spans do not call it again.
       this.markErrorAsReported()
     }
 

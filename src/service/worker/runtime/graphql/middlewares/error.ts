@@ -6,6 +6,7 @@ import {
   cancelledErrorCode,
   cancelledRequestStatus,
 } from '../../../../../errors/RequestCancelledError'
+import { writeErrorReport } from '../../../../../tracing/errorReporting/reportingScope'
 import { redactKnownSecrets } from '../../../../../utils/stringRedactor'
 import { LogLevel } from '../../../../logger'
 import { IOContext } from '../../typings'
@@ -101,7 +102,8 @@ const createLogErrorToSplunk = (vtex: IOContext) => (err: any) => {
     if (!level || !(level === LogLevel.Error || level === LogLevel.Warn)) {
       level = LogLevel.Error
     }
-    logger.log(log, level)
+    // On a sampled trace, the requests the logger makes are kept out of the error reports.
+    writeErrorReport(() => logger.log(log, level), { inScope: !!vtex.tracer?.isTraceSampled })
   } finally {
     if (!LINKED) {
       // Already logged above. The response must not carry them.

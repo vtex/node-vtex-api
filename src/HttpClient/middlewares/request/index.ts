@@ -5,6 +5,7 @@ import { stringify } from 'qs'
 import { toLower } from 'ramda'
 
 
+import { bindToCallerScope } from '../../../tracing/errorReporting/reportingScope'
 import { CustomHttpTags, OpentracingTags } from '../../../tracing/Tags'
 import { renameBy } from '../../../utils/renameBy'
 import { MiddlewareContext } from '../../typings'
@@ -107,7 +108,8 @@ export const requestMiddleware = (limit?: Limit) => async (ctx: MiddlewareContex
   const makeRequest = () => http.request(ctx.config)
 
   try {
-    ctx.response = await (limit ? limit(makeRequest) : makeRequest())
+    // A queued request starts inside the context of the one that freed its slot, so it is bound to its caller's.
+    ctx.response = await (limit ? limit(bindToCallerScope(makeRequest)) : makeRequest())
   } catch (err) {
     // The final rejection, after the retries in the axios interceptors. Its config carries the
     // credentials of the request, which app code would otherwise serialize, log or return.

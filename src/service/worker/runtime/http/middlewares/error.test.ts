@@ -6,6 +6,7 @@ import { Agent, createServer, Server } from 'http'
 import Koa from 'koa'
 import { inspect } from 'util'
 
+import { isReportingError } from '../../../../../tracing/errorReporting/reportingScope'
 import { error } from './error'
 
 const TOKEN = 'app-token-eyJhbGciOiJSUzI1NiJ9.payload.signature'
@@ -88,6 +89,59 @@ describe('error middleware', () => {
     expect(res.data).not.toHaveProperty('request')
     expect(printed).not.toContain(TOKEN)
     expect(printed).not.toContain('httpAgent')
+  })
+
+  it('writes the log as an error report on a sampled trace, so failures of requests the logger makes are not reported to it', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const inScope: boolean[] = []
+
+    await serve(async () => { throw new Error('handler failed') }, {
+      logger: { log: jest.fn(() => inScope.push(isReportingError())) },
+      tracer: { isTraceSampled: true },
+    })
+
+    expect(inScope).toEqual([true])
+  })
+
+  // Failures are reported to the logger only on sampled traces, so there is no loop to keep out of it, and
+  // the scope would turn on async hooks for the whole process.
+  it('writes the log outside the reporting scope on a trace that is not sampled', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const inScope: boolean[] = []
+
+    await serve(async () => { throw new Error('handler failed') }, {
+      logger: { log: jest.fn(() => inScope.push(isReportingError())) },
+      tracer: { isTraceSampled: false },
+    })
+
+    expect(inScope).toEqual([false])
+  })
+
+  it('writes the log outside the reporting scope when there is no tracer', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const inScope: boolean[] = []
+
+    await serve(async () => { throw new Error('handler failed') }, {
+      logger: { log: jest.fn(() => inScope.push(isReportingError())) },
+    })
+
+    expect(inScope).toEqual([false])
+  })
+
+  it('answers with the thrown error when the logger throws, and says so on the process output', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined)
+    const thrown: any = new Error('handler failed')
+    thrown.status = 409
+
+    const res = await serve(async () => { throw thrown }, {
+      logger: { log: () => { throw new TypeError('logger failed with a-credential') } },
+    })
+
+    expect(res.status).toBe(409)
+    expect(res.data).toMatchObject({ message: 'handler failed' })
+    // Only the name of what the logger threw, which may carry what it was writing.
+    expect(consoleError).toHaveBeenCalledWith('[node-vtex-api error] the logger threw while reporting an error')
+    expect(inspect(consoleError.mock.calls)).not.toContain('a-credential')
   })
 
   describe('the body it builds from a thrown value', () => {
