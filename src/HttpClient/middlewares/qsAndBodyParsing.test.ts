@@ -2,7 +2,7 @@ import { buildSchema } from 'graphql'
 import http from 'http'
 import path from 'path'
 import { stringify } from 'qs'
-import { gte, satisfies } from 'semver'
+import { gte } from 'semver'
 import { Readable } from 'stream'
 
 import { MetricsAccumulator } from '../../metrics/MetricsAccumulator'
@@ -46,10 +46,10 @@ describe('qs floor and query serialization', () => {
     expect(gte(qsVersion, '6.16.1')).toBe(true)
   })
 
-  it('keeps axios on the 0.30 line', () => {
+  it('resolves axios at or above the CVE floor', () => {
     // tslint:disable-next-line:no-var-requires
     const axiosVersion = require('axios/package.json').version as string
-    expect(satisfies(axiosVersion, '0.30.x')).toBe(true)
+    expect(gte(axiosVersion, '1.16.1')).toBe(true)
   })
 
   it('resolves the qs copy used by co-body at or above the CVE floor', () => {

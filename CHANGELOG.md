@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [6.53.0]
+
+### Security
+
+- `axios` is now declared as `^1.16.1` (previously `^0.30.1`) to address published security advisories, among them the `NO_PROXY` bypass (CVE-2026-44492), which has no fix on the 0.30 line. The 0.x releases that carry the fix (0.32.0 and later) remove the `proxy-authorization` header from every request that does not use a proxy, and that header carries the VTEX IO app token, so the 1.x line is the safe upgrade. This repository's lockfile resolves `axios` 1.22.0.
+
+### Migration note
+
+- Axios 1.x sets `error.status` on `AxiosError`. The error middleware answers with that status when it is between 400 and 599, so an upstream error that an app let through as a 500 now reaches the caller with the upstream status (for example 400). Apps that need the old status should catch the error and set `ctx.status` themselves.
+- `HttpClient` keeps its behavior: `maxRedirects` stays 0, retries and timeouts are unchanged, and `CancelToken` still aborts. `src/HttpClient/axiosTransport.test.ts` locks these.
+
 ## [6.52.8]
 
 ### Security

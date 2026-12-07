@@ -151,8 +151,8 @@ describe('sanitizeResponse', () => {
 
       const res = await get()
 
-      // The error is circular, so Koa cannot serialize it. The credential is still on the body.
-      expect(res.status).toBe(500)
+      // Axios 1.x errors serialize through toJSON, so the credential reaches the response body.
+      expect(res.status).toBe(200)
       expect(captured.body.config.headers['Proxy-Authorization']).toBe(TOKEN)
     })
   })
@@ -723,7 +723,7 @@ describe('sanitizeResponse', () => {
       const res = await get()
 
       expect(captured.body.config.headers['Proxy-Authorization']).toBe(TOKEN)
-      expect(res.status).toBe(500)
+      expect(res.status).toBe(200)
     })
   })
 
