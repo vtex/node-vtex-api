@@ -33,6 +33,7 @@ import { createPrivateHttpRoute, createPublicHttpRoute } from './runtime/http'
 import { error } from './runtime/http/middlewares/error'
 import { concurrentRateLimiter } from './runtime/http/middlewares/rateLimit'
 import { sanitizeResponse } from './runtime/http/middlewares/sanitizeResponse'
+import { skipPrivateRoutesForPublicTraffic } from './runtime/http/privateRouterGuard'
 import { routerFromPublicHttpHandlers } from './runtime/http/router'
 import { logAvailableRoutes } from './runtime/http/routes'
 import { Service } from './runtime/Service'
@@ -258,6 +259,7 @@ export const startWorker = (serviceJSON: ServiceJSON) => {
 
   if (httpHandlers?.pvt) {
     const privateHandlersRouter = routerFromPrivateHttpHandlers(httpHandlers.pvt)
+    app.use(skipPrivateRoutesForPublicTraffic)
     app.use(privateHandlersRouter.routes())
   }
 

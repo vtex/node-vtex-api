@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [6.53.0]
+
+### Security
+
+- Public traffic routed by Colossus (`x-colossus-route-id`) no longer reaches the private router: `/healthcheck`, `/_metrics`, `/_status`, `{account}/{workspace}/_whoami`, `{account}/{workspace}/_events`, the GraphQL private route and app private routes. This intentionally stops the undocumented public path `/{account}/{workspace}/_v/graphql`. Requests without the header (pod probes, `vmagent`, event delivery to `app.io.vtex.com` and GraphQL calls to the internal `.vtex.io` host) keep working (VSC-1259580).
+
 ## [6.52.8]
 
 ### Security
