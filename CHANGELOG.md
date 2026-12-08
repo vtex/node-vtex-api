@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 - Public traffic routed by Colossus (`x-colossus-route-id`) no longer reaches the private router: `/healthcheck`, `/_metrics`, `/_status`, `{account}/{workspace}/_whoami`, `{account}/{workspace}/_events`, the GraphQL private route and app private routes. This intentionally stops the undocumented public path `/{account}/{workspace}/_v/graphql`. Requests without the header (pod probes, `vmagent`, event delivery to `app.io.vtex.com` and GraphQL calls to the internal `.vtex.io` host) keep working (VSC-1259580).
 
+## [6.52.8]
+
+### Security
+
+- `qs` is now declared as `^6.16.1` (previously `^6.5.1`) to address published security advisories. This repository's lockfile resolves `qs` 6.17.1 for both the SDK and `co-body`. Downstream apps and runtimes with existing lockfiles must also update and verify the `qs` copy used by `co-body` to ensure it is at least 6.16.1; updating `@vtex/api` alone does not guarantee that resolution.
+
 ## [6.52.7]
 
 ### Security
