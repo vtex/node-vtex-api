@@ -151,7 +151,8 @@ describe('sanitizeResponse', () => {
 
       const res = await get()
 
-      // Axios 1.x errors serialize through toJSON, so the credential reaches the response body.
+      // Control: the sanitizer is off here. Axios 0.30 failed to serialize a raw axios error, so it answered 500;
+      // axios 1.x errors serialize through toJSON, so the credential reaches the response body.
       expect(res.status).toBe(200)
       expect(captured.body.config.headers['Proxy-Authorization']).toBe(TOKEN)
     })

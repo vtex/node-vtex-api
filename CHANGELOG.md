@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
-## [6.53.0]
+## [6.52.9]
 
 ### Security
 
@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Compatibility
 
 - Axios 1.x sets `error.status` on `AxiosError`; axios 0.30 did not. To keep the behavior apps already rely on, the error from `HttpClient` has no `status` property (the value stays in `error.response.status`), and the error middleware ignores `status` on any axios error. An upstream error that an app let through as a 500 still answers 500.
+- An axios 1.x error serializes through `toJSON()`, while an axios 0.30 error with a circular reference failed to serialize. This only matters to an app that turns the response sanitizer off (`VTEX_IO_RESPONSE_SANITIZER=off`) and writes a raw axios error to `ctx.body`: the sanitizer is on by default and removes credentials from that body. Errors from `HttpClient` already have their credentials masked.
 - `HttpClient` keeps its behavior: `maxRedirects` stays 0, retries and timeouts are unchanged, and `CancelToken` still aborts. `src/HttpClient/axiosTransport.test.ts` locks these.
 
 ## [6.52.8]
