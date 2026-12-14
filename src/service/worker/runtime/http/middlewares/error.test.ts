@@ -97,8 +97,8 @@ describe('error middleware', () => {
 
     const printed = inspect(consoleError.mock.calls, { depth: null, maxArrayLength: null })
     const body = typeof res.data === 'string' ? res.data : JSON.stringify(res.data)
-    // Axios 1.x sets error.status, and the middleware answers with it.
-    expect(res.status).toBe(400)
+    // Axios 1.x sets error.status. The middleware ignores it on an axios error, so the status stays 500.
+    expect(res.status).toBe(500)
     expect(body).not.toContain(TOKEN)
     expect(res.data).not.toHaveProperty('config')
     expect(res.data).not.toHaveProperty('request')
@@ -114,7 +114,7 @@ describe('error middleware', () => {
     it('keeps what a client needs from a thrown axios error', async () => {
       const res = await serve(async () => { throw await failingUpstreamCall() })
 
-      expect(res.status).toBe(400)
+      expect(res.status).toBe(500)
       expect(res.data).toMatchObject({
         code: 'ERR_BAD_REQUEST',
         message: 'Request failed with status code 400',
@@ -198,7 +198,7 @@ describe('error middleware', () => {
 
       const res = await serve(async () => { throw await failingUpstreamCall() })
 
-      expect(res.status).toBe(400)
+      expect(res.status).toBe(500)
       expect(res.data).toEqual({
         code: 'E_RESPONSE_WITHHELD',
         message: 'The response could not be safely returned.',

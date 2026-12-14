@@ -8,6 +8,7 @@ import buildFullPath from '../../../utils/buildFullPath'
 import { CustomHttpTags, OpentracingTags } from '../../../tracing/Tags'
 import { renameBy } from '../../../utils/renameBy'
 import { MiddlewareContext } from '../../typings'
+import { dropAxiosErrorStatus } from './dropAxiosErrorStatus'
 import { sanitizeHttpClientError } from './sanitizeHttpClientError'
 import { getConfiguredAxios } from './setupAxios'
 
@@ -111,6 +112,6 @@ export const requestMiddleware = (limit?: Limit) => async (ctx: MiddlewareContex
   } catch (err) {
     // The final rejection, after the retries in the axios interceptors. Its config carries the
     // credentials of the request, which app code would otherwise serialize, log or return.
-    throw sanitizeHttpClientError(err)
+    throw dropAxiosErrorStatus(sanitizeHttpClientError(err))
   }
 }

@@ -119,6 +119,15 @@ describe('HttpClient transport', () => {
     await expect(client().get('/redirect')).rejects.toMatchObject({ response: { status: 302 } })
   })
 
+  it('keeps error.status undefined on a failure, as on axios 0.30, and the status on error.response', async () => {
+    const err = await client().get('/fail').catch(e => e)
+    expect(err.isAxiosError).toBe(true)
+    expect(err.status).toBeUndefined()
+    expect(err).not.toHaveProperty('status')
+    expect(err.response.status).toBe(400)
+    expect(JSON.parse(JSON.stringify(err.toJSON()))).not.toHaveProperty('status')
+  })
+
   it('keeps the SDK array serializer instead of the axios default', async () => {
     const body = await client().get('/search', { params: { fq: ['a', 'b'] } })
     expect(body.url).toBe('/search?fq=a&fq=b')
