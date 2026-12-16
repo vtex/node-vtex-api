@@ -97,7 +97,7 @@ describe('error middleware', () => {
 
     const printed = inspect(consoleError.mock.calls, { depth: null, maxArrayLength: null })
     const body = typeof res.data === 'string' ? res.data : JSON.stringify(res.data)
-    // Axios 0.30 does not set error.status. The middleware reads that property, so the status stays 500.
+    // Axios 1.x sets error.status. The middleware ignores it on an axios error, so the status stays 500.
     expect(res.status).toBe(500)
     expect(body).not.toContain(TOKEN)
     expect(res.data).not.toHaveProperty('config')
@@ -120,6 +120,7 @@ describe('error middleware', () => {
         message: 'Request failed with status code 400',
         name: 'AxiosError',
         response: { data: 'bad request', status: 400 },
+        status: 400,
       })
       // What the upstream answered is kept; its headers are not.
       expect(res.data.response).not.toHaveProperty('headers')
