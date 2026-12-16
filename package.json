@@ -1,6 +1,6 @@
 {
   "name": "@vtex/api",
-  "version": "6.52.9",
+  "version": "6.52.10",
   "description": "VTEX I/O API client",
   "main": "lib/index.js",
   "typings": "lib/index.d.ts",
@@ -86,7 +86,7 @@
     "stats-lite": "vtex/node-stats-lite#dist",
     "tar-fs": "^2.0.0",
     "tokenbucket": "^0.3.2",
-    "uuid": "^3.3.3",
+    "uuid": "^11.1.1",
     "xss": "^1.0.6"
   },
   "devDependencies": {
@@ -111,7 +111,6 @@
     "@types/ramda": "types/npm-ramda#dist",
     "@types/rwlock": "^5.0.2",
     "@types/semver": "^5.5.0",
-    "@types/uuid": "^3.4.6",
     "get-port": "^5.1.1",
     "jest": "^25.1.0",
     "npm-run-all": "^4.1.3",
