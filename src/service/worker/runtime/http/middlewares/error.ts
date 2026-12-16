@@ -123,8 +123,12 @@ export async function error (ctx: ServiceContext, next: () => Promise<void>) {
     const err = cleanError(e)
 
     // Add response
-    ctx.status = e?.status && e.status >= 400 && e.status <= 599
-      ? e.status
+    // axios 1.x sets `status` on every `AxiosError`; axios 0.30 did not, so such an error always
+    // answered with the default below. The status is read from errors that are not axios errors only,
+    // which keeps the response status of an upstream failure that an app let through unchanged.
+    const thrownStatus = e?.isAxiosError ? undefined : e?.status
+    ctx.status = thrownStatus && thrownStatus >= 400 && thrownStatus <= 599
+      ? thrownStatus
       : ctx.status >= 500 && ctx.status <= 599
         ? ctx.status
         : 500
