@@ -47,13 +47,14 @@
   },
   "license": "MIT",
   "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
     "@opentelemetry/api": "^1.9.0",
     "@opentelemetry/host-metrics": "0.35.5",
     "@opentelemetry/instrumentation": "0.57.2",
     "@opentelemetry/instrumentation-koa": "0.47.1",
     "@types/koa": "^2.11.0",
     "@types/koa-compose": "^3.2.3",
-    "@vtex/diagnostics-nodejs": "0.2.0-io",
+    "@vtex/diagnostics-nodejs": "0.2.1",
     "@vtex/diagnostics-semconv": "5.5.3",
     "@vtex/node-error-report": "^0.0.3",
     "@wry/equality": "^0.1.9",
@@ -83,6 +84,7 @@
     "opentracing": "^0.14.4",
     "p-limit": "^2.2.0",
     "prom-client": "^14.2.0",
+    "protobufjs": "^7.5.8",
     "qs": "^6.16.1",
     "querystring": "^0.2.0",
     "ramda": "^0.26.0",
@@ -132,7 +134,7 @@
     "typescript-json-schema": "^0.52.0"
   },
   "resolutions": {
-    "@grpc/grpc-js": "^1.13.4"
+    "@grpc/grpc-js": "^1.14.7"
   },
   "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e"
 }
