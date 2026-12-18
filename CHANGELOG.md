@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [6.52.12]
+
+### Changed
+
+- `protobufjs` is now declared as `^7.5.8` (the lockfile resolves `7.6.6`).
+
 ## [6.52.10]
 
 ### Security
