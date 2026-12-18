@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [7.7.2]
+
+### Security
+
+- Public traffic blocked from the private router (`x-colossus-route-id`) is now answered with an explicit `404`, instead of falling through without a response status. `404` is intentional: `403` would confirm that the private route exists (VSC-1259580).
+- Each blocked request logs a `warn` with `message`, `method`, `path` and `routeId`, through `ctx.vtex.logger` (or `console.warn` when there is no logger). A logger failure never changes the response.
+
 ## [7.7.1]
 
 ### Security
@@ -18,7 +25,6 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Security
 
 - `qs` is now declared as `^6.16.1` (previously `^6.5.1`). `6.15.2` still matches GHSA-x5fp-wj9c-mxmx, GHSA-4mjr-xmp4-gh2g and GHSA-6pq8-jhm2-2vcw; `6.16.1` is the first release clear of them. Form-urlencoded bracket arrays longer than 20 items are parsed as indexed objects.
-- Public traffic routed by Colossus (`x-colossus-route-id`) no longer reaches the private router: `/healthcheck`, `/_metrics`, `/_status`, `{account}/{workspace}/_whoami`, `{account}/{workspace}/_events`, the GraphQL private route and app private routes. This intentionally stops the undocumented public path `/{account}/{workspace}/_v/graphql`. Requests without the header (pod probes, `vmagent`, event delivery to `app.io.vtex.com` and GraphQL calls to the internal `.vtex.io` host) keep working (VSC-1259580).
 
 ### Migration note
 
