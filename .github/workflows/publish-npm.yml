@@ -1,6 +1,7 @@
+---
 name: Publish from CodeArtifact to npm
 
-on:
+"on":
   workflow_dispatch:
     inputs:
       version:
