@@ -12,7 +12,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 ### Security
 
 - Public traffic (requests carrying `x-colossus-route-id`) no longer reaches the private router: app private routes and the runtime endpoints `/_v/graphql`, `/_events`, `/_whoami`, `/_metrics`, `/_status` and `/healthcheck`. Such requests get Koa's default `404`, which does not confirm that the private route exists (VSC-1259580). Responses already written by a public handler that calls `next()` are left untouched.
-- A blocked request that matches a private route logs a `warn` with `message`, `method`, `path` and `routeId`, through `ctx.vtex.logger` (or `console.warn` when there is no logger). A logger failure never changes the response.
+- Public traffic that matches a private route increments the `http_private_route_matches_total` counter (`route_id`, `route_type`, `method`, `private_route`) and logs a `warn` with `message` (`Public traffic matched a private route`), `method`, `path`, `routeId` and `privateRoute` once per public/private route pair, through `ctx.vtex.logger` (or `console.warn` when there is no logger). A logger or metric failure never changes the response.
+
+### Changed
+
+- `protobufjs` is now declared as `^7.5.8` (the lockfile resolves `7.6.6`).
+- `@vtex/diagnostics-nodejs` bumped from `0.2.0-io` to `0.2.1` (same `io` line, still Node 14). It brings `@grpc/grpc-js` `^1.14.7`, and the `resolutions` entry follows. `@grpc/proto-loader` moves to `0.8.1`.
 
 ## [7.7.1]
 
