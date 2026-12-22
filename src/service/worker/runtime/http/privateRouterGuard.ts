@@ -1,3 +1,5 @@
+import Router from 'koa-router'
+
 import { HeaderKeys } from '../../../../constants'
 import { ServiceContext } from '../typings'
 
@@ -28,19 +30,23 @@ const logBlockedRequest = (ctx: ServiceContext, routeId: string) => {
  * It must not reach private handlers, including the undocumented public
  * path /{account}/{workspace}/_v/graphql.
  *
- * A blocked request is answered with 404 on purpose: answering 403 would
- * confirm that the private route exists.
+ * A request with the header can reach this guard after a public handler has
+ * already answered it (the handler called `next()`), so the guard never
+ * touches the response: it only stops the chain. When nothing answered, Koa
+ * replies 404, which does not confirm that the private route exists.
+ *
+ * Only requests that would have matched a private route are logged, so the
+ * log records real attempts instead of every public handler calling `next()`.
  */
-export const skipPrivateRoutesForPublicTraffic = async (
-  ctx: ServiceContext,
-  next: () => Promise<void>
-) => {
-  const routeId = ctx.get(HeaderKeys.COLOSSUS_ROUTE_ID)
-  if (!routeId) {
-    await next()
-    return
-  }
+export const skipPrivateRoutesForPublicTraffic = (privateRouter: Router) =>
+  async (ctx: ServiceContext, next: () => Promise<void>) => {
+    const routeId = ctx.get(HeaderKeys.COLOSSUS_ROUTE_ID)
+    if (!routeId) {
+      await next()
+      return
+    }
 
-  ctx.status = 404
-  logBlockedRequest(ctx, routeId)
-}
+    if (privateRouter.match(ctx.request.path, ctx.method).route) {
+      logBlockedRequest(ctx, routeId)
+    }
+  }

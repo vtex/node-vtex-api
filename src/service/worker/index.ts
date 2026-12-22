@@ -279,7 +279,7 @@ export const startWorker = (serviceJSON: ServiceJSON) => {
 
   if (httpHandlers?.pvt) {
     const privateHandlersRouter = routerFromPrivateHttpHandlers(httpHandlers.pvt)
-    app.use(skipPrivateRoutesForPublicTraffic)
+    app.use(skipPrivateRoutesForPublicTraffic(privateHandlersRouter))
     app.use(privateHandlersRouter.routes())
   }
 

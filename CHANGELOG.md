@@ -11,8 +11,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ### Security
 
-- Public traffic blocked from the private router (`x-colossus-route-id`) is now answered with an explicit `404`, instead of falling through without a response status. `404` is intentional: `403` would confirm that the private route exists (VSC-1259580).
-- Each blocked request logs a `warn` with `message`, `method`, `path` and `routeId`, through `ctx.vtex.logger` (or `console.warn` when there is no logger). A logger failure never changes the response.
+- Public traffic (requests carrying `x-colossus-route-id`) no longer reaches the private router: app private routes and the runtime endpoints `/_v/graphql`, `/_events`, `/_whoami`, `/_metrics`, `/_status` and `/healthcheck`. Such requests get Koa's default `404`, which does not confirm that the private route exists (VSC-1259580). Responses already written by a public handler that calls `next()` are left untouched.
+- A blocked request that matches a private route logs a `warn` with `message`, `method`, `path` and `routeId`, through `ctx.vtex.logger` (or `console.warn` when there is no logger). A logger failure never changes the response.
 
 ## [7.7.1]
 
