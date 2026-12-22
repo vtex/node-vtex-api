@@ -65,5 +65,8 @@ describe('startWorker wiring', () => {
   it('blocks public traffic before the private router', async () => {
     expect(await get(server, '/healthcheck', { [HeaderKeys.COLOSSUS_ROUTE_ID]: 'home' })).toBe(404)
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('"path":"/healthcheck"'))
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('"message":"Public traffic matched a private route"')
+    )
   })
 })

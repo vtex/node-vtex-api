@@ -84,7 +84,8 @@ All Metrics in node-vtex-api
 │       │   ├── http_handler_requests_total (Counter)
 │       │   ├── http_server_requests_total (Counter)
 │       │   ├── http_server_requests_closed_total (Counter)
-│       │   └── http_server_requests_aborted_total (Counter)
+│       │   ├── http_server_requests_aborted_total (Counter)
+│       │   └── http_private_route_matches_total (Counter)
 │       │
 │       ├── GraphQL (worker/runtime/graphql/schema/schemaDirectives/Metric.ts)
 │       │   ├── latency histogram (via recordLatency)
@@ -219,7 +220,7 @@ These are operation-specific metrics recorded in middleware components.
 
 #### HTTP Handler Metrics
 
-**Source:** `worker/runtime/http/middlewares/timings.ts`, `requestStats.ts`
+**Source:** `worker/runtime/http/middlewares/timings.ts`, `requestStats.ts`, `privateRouterGuard.ts`
 
 | Metric Name | Type | Attributes |
 |-------------|------|------------|
@@ -228,6 +229,7 @@ These are operation-specific metrics recorded in middleware components.
 | `http_server_requests_total` | Counter | `route_id`, `route_type`, `status_code` |
 | `http_server_requests_closed_total` | Counter | `route_id`, `route_type`, `status_code` |
 | `http_server_requests_aborted_total` | Counter | `route_id`, `route_type`, `status_code` |
+| `http_private_route_matches_total` | Counter | `route_id`, `route_type`, `method`, `private_route` |
 
 #### GraphQL Metrics
 

@@ -7,7 +7,9 @@ import { skipPrivateRoutesForPublicTraffic } from './privateRouterGuard'
 import { routerFromPublicHttpHandlers } from './router'
 
 const privateRouter = new Router().all('/:account/:workspace/_v/graphql', () => undefined)
-const guard = skipPrivateRoutesForPublicTraffic(privateRouter)
+
+const createGuard = (router = privateRouter) =>
+  skipPrivateRoutesForPublicTraffic(router)
 
 const buildCtx = (
   routeId?: string,
@@ -34,7 +36,19 @@ const get = (server: http.Server, path: string, headers: Record<string, string> 
   })
 
 describe('skipPrivateRoutesForPublicTraffic', () => {
-  it('stops the chain and logs when public traffic targets a private route', async () => {
+  let incrementCounter: jest.Mock
+
+  beforeEach(() => {
+    incrementCounter = jest.fn()
+    global.diagnosticsMetrics = { incrementCounter } as any
+  })
+
+  afterEach(() => {
+    delete (global as any).diagnosticsMetrics
+  })
+
+  it('stops the chain and records the route match when public traffic targets a private route', async () => {
+    const guard = createGuard()
     const next = jest.fn()
     const warn = jest.fn()
     const ctx = buildCtx('home', undefined, { vtex: { logger: { warn } } })
@@ -42,15 +56,27 @@ describe('skipPrivateRoutesForPublicTraffic', () => {
     await guard(ctx as any, next)
 
     expect(next).not.toHaveBeenCalled()
+    expect(incrementCounter).toHaveBeenCalledWith(
+      'http_private_route_matches_total',
+      1,
+      {
+        method: 'GET',
+        private_route: '/:account/:workspace/_v/graphql',
+        route_id: 'home',
+        route_type: 'public',
+      }
+    )
     expect(warn).toHaveBeenCalledWith({
-      message: 'Blocked public traffic from reaching the private router',
+      message: 'Public traffic matched a private route',
       method: 'GET',
       path: '/store/master/_v/graphql',
+      privateRoute: '/:account/:workspace/_v/graphql',
       routeId: 'home',
     })
   })
 
-  it('stops the chain without logging when no private route matches', async () => {
+  it('stops the chain without logging or counting when no private route matches', async () => {
+    const guard = createGuard()
     const next = jest.fn()
     const warn = jest.fn()
     const ctx = buildCtx('home', '/some/public/page', { vtex: { logger: { warn } } })
@@ -59,9 +85,11 @@ describe('skipPrivateRoutesForPublicTraffic', () => {
 
     expect(next).not.toHaveBeenCalled()
     expect(warn).not.toHaveBeenCalled()
+    expect(incrementCounter).not.toHaveBeenCalled()
   })
 
   it('continues when the header is absent', async () => {
+    const guard = createGuard()
     const next = jest.fn()
     const warn = jest.fn()
 
@@ -69,9 +97,11 @@ describe('skipPrivateRoutesForPublicTraffic', () => {
 
     expect(next).toHaveBeenCalledTimes(1)
     expect(warn).not.toHaveBeenCalled()
+    expect(incrementCounter).not.toHaveBeenCalled()
   })
 
   it('continues when the header is an empty string', async () => {
+    const guard = createGuard()
     const next = jest.fn()
 
     await guard(buildCtx('') as any, next)
@@ -79,7 +109,20 @@ describe('skipPrivateRoutesForPublicTraffic', () => {
     expect(next).toHaveBeenCalledTimes(1)
   })
 
+  it('counts every match but logs once per public/private route pair', async () => {
+    const guard = createGuard()
+    const warn = jest.fn()
+    const ctx = buildCtx('home', undefined, { vtex: { logger: { warn } } })
+
+    await guard(ctx as any, jest.fn())
+    await guard(ctx as any, jest.fn())
+
+    expect(incrementCounter).toHaveBeenCalledTimes(2)
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
   it('logs to the process output when the context logger is unavailable', async () => {
+    const guard = createGuard()
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
 
     try {
@@ -88,12 +131,16 @@ describe('skipPrivateRoutesForPublicTraffic', () => {
       expect(warn).toHaveBeenCalledWith(
         expect.stringContaining('"/store/master/_v/graphql"')
       )
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('"message":"Public traffic matched a private route"')
+      )
     } finally {
       warn.mockRestore()
     }
   })
 
   it('never changes the response when the logger throws', async () => {
+    const guard = createGuard()
     const consoleWarn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)
     const ctx: any = buildCtx('home', undefined, {
       vtex: { logger: { warn: () => { throw new TypeError('boom') } } },
@@ -106,6 +153,17 @@ describe('skipPrivateRoutesForPublicTraffic', () => {
     } finally {
       consoleWarn.mockRestore()
     }
+  })
+
+  it('never changes the response when the counter throws', async () => {
+    const guard = createGuard()
+    incrementCounter.mockImplementation(() => { throw new TypeError('boom') })
+    const warn = jest.fn()
+    const ctx: any = buildCtx('home', undefined, { vtex: { logger: { warn } } })
+
+    await expect(guard(ctx, jest.fn())).resolves.toBeUndefined()
+    expect(ctx.status).toBeUndefined()
+    expect(warn).toHaveBeenCalledTimes(1)
   })
 
   describe('mounted between the public and private routers', () => {
@@ -159,6 +217,9 @@ describe('skipPrivateRoutesForPublicTraffic', () => {
       expect(res.status).toBe(404)
       expect(res.body).not.toContain('private')
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('"routeId":"passthrough"'))
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('"message":"Public traffic matched a private route"')
+      )
     })
 
     it('serves the private route to internal traffic', async () => {
