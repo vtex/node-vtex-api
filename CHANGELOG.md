@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [7.7.2]
+
+### Changed
+
+- `protobufjs` is now declared as `^7.5.8` (the lockfile resolves `7.6.6`).
+- `@vtex/diagnostics-nodejs` bumped from `0.2.0-io` to `0.2.1` (same `io` line, still Node 14). It brings `@grpc/grpc-js` `^1.14.7`, and the `resolutions` entry follows. `@grpc/proto-loader` moves to `0.8.1`.
+
 ## [7.7.1]
 
 ### Security
