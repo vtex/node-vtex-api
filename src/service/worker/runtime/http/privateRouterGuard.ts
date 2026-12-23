@@ -80,7 +80,7 @@ export const skipPrivateRoutesForPublicTraffic = (privateRouter: Router) => {
     }
 
     const match = privateRouter.match(ctx.request.path, ctx.method)
-    if (!match.route || !match.pathAndMethod.length) {
+    if (!match.route) {
       return
     }
 

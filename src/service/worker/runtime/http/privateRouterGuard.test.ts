@@ -121,6 +121,18 @@ describe('skipPrivateRoutesForPublicTraffic', () => {
     expect(warn).toHaveBeenCalledTimes(1)
   })
 
+  it('logs each public route that matches the same private route', async () => {
+    const guard = createGuard()
+    const warn = jest.fn()
+
+    await guard(buildCtx('home', undefined, { vtex: { logger: { warn } } }) as any, jest.fn())
+    await guard(buildCtx('other', undefined, { vtex: { logger: { warn } } }) as any, jest.fn())
+
+    expect(warn).toHaveBeenCalledTimes(2)
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ routeId: 'home' }))
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ routeId: 'other' }))
+  })
+
   it('logs to the process output when the context logger is unavailable', async () => {
     const guard = createGuard()
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined)

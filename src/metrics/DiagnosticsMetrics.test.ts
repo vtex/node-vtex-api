@@ -304,6 +304,20 @@ describe('DiagnosticsMetrics', () => {
       expect(consoleWarnSpy).toHaveBeenCalledWith('DiagnosticsMetrics not initialized. Call initialize() first.')
       consoleWarnSpy.mockRestore()
     })
+
+    it('should warn only once per instance when not initialized', () => {
+      const uninitializedMetrics = new DiagnosticsMetrics()
+      const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation()
+
+      uninitializedMetrics.incrementCounter('test', 1)
+      uninitializedMetrics.incrementCounter('test', 1)
+      uninitializedMetrics.setGauge('test', 1)
+      uninitializedMetrics.recordLatency(1)
+
+      expect(consoleWarnSpy).toHaveBeenCalledTimes(1)
+      expect(consoleWarnSpy).toHaveBeenCalledWith('DiagnosticsMetrics not initialized. Call initialize() first.')
+      consoleWarnSpy.mockRestore()
+    })
   })
 
   describe('setGauge', () => {
