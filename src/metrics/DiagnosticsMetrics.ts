@@ -212,6 +212,7 @@ function limitObservableResult(result: ObservableResult): ObservableResult {
 export class DiagnosticsMetrics {
   private metricsClient: Types.MetricClient | undefined
   private clientInitPromise: Promise<Types.MetricClient | undefined> | undefined
+  private warnedNotInitialized = false
 
   private latencyHistogram: Types.Histogram | undefined
   // Counters and gauges keyed by name
@@ -448,6 +449,15 @@ export class DiagnosticsMetrics {
     return instrument
   }
 
+  private warnNotInitialized(): void {
+    if (this.warnedNotInitialized) {
+      return
+    }
+
+    this.warnedNotInitialized = true
+    console.warn('DiagnosticsMetrics not initialized. Call initialize() first.')
+  }
+
   /**
    * Record a latency measurement using the single shared histogram.
    * Accepts either an hrtime tuple from process.hrtime() or milliseconds as a number.
@@ -471,7 +481,7 @@ export class DiagnosticsMetrics {
    */
   public recordLatency(value: [number, number] | number, attributes?: Attributes): void {
     if (!this.latencyHistogram) {
-      console.warn('DiagnosticsMetrics not initialized. Call initialize() first.')
+      this.warnNotInitialized()
       return
     }
 
@@ -503,7 +513,7 @@ export class DiagnosticsMetrics {
    */
   public incrementCounter(name: string, value: number, attributes?: Attributes): void {
     if (!this.metricsClient) {
-      console.warn('DiagnosticsMetrics not initialized. Call initialize() first.')
+      this.warnNotInitialized()
       return
     }
 
@@ -541,7 +551,7 @@ export class DiagnosticsMetrics {
    */
   public setGauge(name: string, value: number, attributes?: Attributes): void {
     if (!this.metricsClient) {
-      console.warn('DiagnosticsMetrics not initialized. Call initialize() first.')
+      this.warnNotInitialized()
       return
     }
 

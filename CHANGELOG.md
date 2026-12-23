@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [7.7.3]
+
+### Security
+
+- Public traffic (requests carrying `x-colossus-route-id`) no longer reaches the private router: app private routes and the runtime endpoints `/_v/graphql`, `/_events`, `/_whoami`, `/_metrics`, `/_status` and `/healthcheck`. Such requests get Koa's default `404`, which does not confirm that the private route exists (VSC-1259580). Responses already written by a public handler that calls `next()` are left untouched.
+- Public traffic that matches a private route increments the `http_private_route_matches_total` counter (`route_id`, `route_type`, `method`, `private_route`) and logs a `warn` with `message` (`Public traffic matched a private route`), `method`, `path`, `routeId` and `privateRoute` once per public/private route pair, through `ctx.vtex.logger` (or `console.warn` when there is no logger). A logger or metric failure never changes the response.
+
+### Changed
+
+- `DiagnosticsMetrics` prints `DiagnosticsMetrics not initialized. Call initialize() first.` once per instance instead of on every `incrementCounter`, `setGauge` or `recordLatency` call made before initialization.
+
 ## [7.7.2]
 
 ### Changed
